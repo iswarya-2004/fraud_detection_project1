@@ -78,6 +78,8 @@ contourpy==1.3.3
     # via
     #   -c requirements.txt
     #   matplotlib
+coverage==7.18.0
+    # via pytest-cov
 cycler==0.12.1
     # via
     #   -c requirements.txt
@@ -109,7 +111,9 @@ h11==0.16.0
 httpcore==1.0.9
     # via httpx
 httpx==0.28.1
-    # via jupyterlab
+    # via
+    #   -r requirements-dev.in
+    #   jupyterlab
 identify==2.6.20
     # via pre-commit
 idna==3.20
@@ -312,7 +316,9 @@ platformdirs==4.14.8
     #   jupyter-core
     #   virtualenv
 pluggy==1.7.0
-    # via pytest
+    # via
+    #   pytest
+    #   pytest-cov
 pre-commit==4.7.0
     # via -r requirements-dev.in
 prometheus-client==0.26.0
@@ -350,6 +356,10 @@ pyproject-hooks==1.3.3
     #   build
     #   pip-tools
 pytest==9.2.0
+    # via
+    #   -r requirements-dev.in
+    #   pytest-cov
+pytest-cov==7.1.0
     # via -r requirements-dev.in
 python-dateutil==4.0.0
     # via

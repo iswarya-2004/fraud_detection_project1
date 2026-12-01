@@ -38,7 +38,7 @@ Check every feature against this list before it goes into a model. Phase 2 featu
 | L6 | **No ID-like columns as features**: `trans_num`, `cc_num`, `unix_time`, row index | Explicit feature allow-list | ✅ Documented in data card |
 | L7 | **No peeking at the test set.** EDA, tuning and threshold choice use train and valid only; test is used once at the end | EDA notebook reads `train.parquet` only | ✅ Followed in Step 1.3 |
 | L8 | **Time-aware cross-validation.** CV inside train uses forward-chaining folds (`TimeSeriesSplit`), not shuffled K-fold | `training/cv.py` (rejects unsorted data); used for imbalance, feature selection and tuning | ✅ Enforced |
-| L9 | **Train/serve parity.** Features are computed by the same code in training and in the API, using only data available at request time | Row features live inside the pipeline (`FeatureBuilder`); history semantics are defined by `add_velocity` | 🟡 Row features done; API history lookup in Phase 6 |
+| L9 | **Train/serve parity.** Features are computed by the same code in training and in the API, using only data available at request time | Row features live inside the pipeline (`FeatureBuilder`); history semantics are defined by `add_velocity` | ✅ Enforced: the API runs `add_velocity` itself on the card's stored history; parity measured on 300 real transactions through Postgres (max diff 2e-13) and tested in `test_serving.py` ([api.md §4](api.md)) |
 
 ## 3. Known risks specific to this dataset
 

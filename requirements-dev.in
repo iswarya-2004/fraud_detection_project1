@@ -11,3 +11,6 @@ ipykernel
 kaggle
 matplotlib
 optuna
+# Phase 4: API tests
+httpx
+pytest-cov

@@ -10,3 +10,11 @@ xgboost
 lightgbm
 shap
 mlflow
+# Phase 4: API and database
+fastapi
+uvicorn
+pydantic
+pydantic-settings
+sqlalchemy
+alembic
+psycopg[binary]

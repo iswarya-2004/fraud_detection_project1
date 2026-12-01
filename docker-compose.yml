@@ -1,0 +1,31 @@
+# Step 4.4: local PostgreSQL for the API (Phase 6 adds the api, mlflow and dashboard services).
+#
+#   docker compose up -d db        # start (data survives restarts in the named volume)
+#   docker compose ps              # STATUS should say "healthy"
+#   docker compose down            # stop (add -v to also delete the data volume)
+#
+# Values come from .env (copy .env.example). Compose reads .env automatically.
+services:
+  db:
+    image: postgres:16
+    # Docker's default 64 MB of shared memory is too small for Postgres' parallel
+    # workers (VACUUM / big queries fail with "could not resize shared memory segment").
+    shm_size: 256mb
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fraud}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-fraud}
+    ports:
+      # Bound to 127.0.0.1 so the database is not reachable from other machines.
+      # Host port 5433 avoids clashing with a locally installed Postgres on 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
