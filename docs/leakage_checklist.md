@@ -30,15 +30,15 @@ Check every feature against this list before it goes into a model. Phase 2 featu
 
 | # | Rule | How we enforce it | Status |
 |---|---|---|---|
-| L1 | **No feature uses the label** (`is_fraud`) or anything derived from it (for example, "card had fraud before" built from labels the system wouldn't have yet) | Code review; label column excluded by name in feature code | ✅ Rule in place (no features yet) |
-| L2 | **No feature uses data after the transaction time.** Rolling and velocity windows end *at* the current transaction | Point-in-time rolling windows; unit tests with hand-built timelines (Phase 2) | 🔜 Enforce in Phase 2 |
-| L3 | **No customer-level statistic is computed on the full dataset.** For example, a card's average amount must use only that card's *earlier* transactions, not all of its transactions | Expanding or rolling per-card statistics; never `groupby('cc_num').mean()` over everything | 🔜 Enforce in Phase 2 |
-| L4 | **Fit preprocessing on train only.** Scalers, encoders, imputers and target encoders are fitted on train and then *applied* to valid and test | All preprocessing inside a scikit-learn `Pipeline`, fitted on train | 🔜 Enforce in Phase 2–3 |
+| L1 | **No feature uses the label** (`is_fraud`) or anything derived from it (for example, "card had fraud before" built from labels the system wouldn't have yet) | Pipeline allow-list (`remainder="drop"`); `test_only_allow_listed_columns_reach_the_model` | ✅ Enforced |
+| L2 | **No feature uses data after the transaction time.** Rolling and velocity windows end *at* the current transaction | `closed="left"` windows; `test_future_rows_do_not_change_past_features` | ✅ Enforced |
+| L3 | **No customer-level statistic is computed on the full dataset.** For example, a card's average amount must use only that card's *earlier* transactions, not all of its transactions | Running total minus current amount; `test_current_transaction_is_excluded` | ✅ Enforced |
+| L4 | **Fit preprocessing on train only.** Scalers, encoders, imputers and target encoders are fitted on train and then *applied* to valid and test | `ColumnTransformer` inside a `Pipeline`; `test_scaling_is_learned_from_fit_data_only` | ✅ Enforced (Phase 3 must call `fit` on train only) |
 | L5 | **Resampling only on train.** SMOTE and undersampling are never applied to valid or test | `imblearn` pipeline inside cross-validation | 🔜 Phase 3 |
 | L6 | **No ID-like columns as features**: `trans_num`, `cc_num`, `unix_time`, row index | Explicit feature allow-list | ✅ Documented in data card |
 | L7 | **No peeking at the test set.** EDA, tuning and threshold choice use train and valid only; test is used once at the end | EDA notebook reads `train.parquet` only | ✅ Followed in Step 1.3 |
 | L8 | **Time-aware cross-validation.** CV inside train uses forward-chaining folds (`TimeSeriesSplit`), not shuffled K-fold | Phase 3 | 🔜 Phase 3 |
-| L9 | **Train/serve parity.** Features are computed by the same code in training and in the API, using only data available at request time | Shared `src/fraud/features` module | 🔜 Phase 2 / 6 |
+| L9 | **Train/serve parity.** Features are computed by the same code in training and in the API, using only data available at request time | Row features live inside the pipeline (`FeatureBuilder`); history semantics are defined by `add_velocity` | 🟡 Row features done; API history lookup in Phase 6 |
 
 ## 3. Known risks specific to this dataset
 
@@ -49,8 +49,19 @@ Check every feature against this list before it goes into a model. Phase 2 featu
 | Fraud rate falls across splits (0.58% → 0.44% → 0.33%) | Drift and seasonality (December) | Choose the threshold on **valid**, not train; report precision and recall at that threshold on test |
 | Target-encoding `cc_num` | Each card is defrauded in a single burst (data card K3), so the encoding memorises | Don't use `cc_num` as a feature |
 
-## 4. Feature register (to be filled in Phase 2)
+## 4. Feature register
 
-| Feature | Inputs | Uses only past data? | Fitted on train only? | Reviewed |
+Definitions are in [`features.md`](features.md).
+
+| Feature | Inputs | Uses only past data? | Learned parameters fitted on train only? | Reviewed |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| `hour`, `day_of_week`, `is_night` | timestamp | ✅ current row only | Scaler (linear) | ✅ 2026-12-01 |
+| `age` | timestamp, dob | ✅ age at transaction time | Scaler (linear) | ✅ (fairness review in Phase 3) |
+| `distance_km` | cardholder and merchant lat/long | ✅ current row only | Scaler (linear) | ✅ |
+| `amt` / `amt_log` | amt | ✅ current row only | Scaler (linear) | ✅ |
+| `category` | category | ✅ current row only | Category list (one-hot / ordinal) | ✅ |
+| `txn_count_1h`, `txn_count_24h` | card's earlier timestamps | ✅ window [t − w, t) | Scaler (linear) | ✅ tested |
+| `amt_sum_24h` | card's earlier amounts | ✅ window [t − 24h, t) | Scaler (linear) | ✅ tested |
+| `amt_to_card_mean_ratio` | card's earlier amounts | ✅ previous rows only | Scaler (linear) | ✅ tested |
+| `hours_since_prev_txn` | card's previous timestamp | ✅ | Imputation median + scaler (linear) | ✅ tested |
+| ~~`cc_num`, `trans_num`, `unix_time`, `merchant`, `gender`, names~~ | — | — | — | ❌ Excluded by the allow-list |
