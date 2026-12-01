@@ -1,0 +1,12 @@
+# Development dependencies (top-level only), constrained to the runtime pins.
+# Edit this file, then regenerate the pinned file:
+#   pip-compile --strip-extras requirements-dev.in -o requirements-dev.txt
+-c requirements.txt
+pip-tools
+pytest
+ruff
+pre-commit
+jupyter
+ipykernel
+kaggle
+matplotlib

@@ -1,0 +1,46 @@
+# --- Virtual environments ---
+.venv/
+venv/
+
+# --- Python bytecode & build artefacts ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# --- Tool caches ---
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- Secrets (commit .env.example instead) ---
+.env
+.env.*
+!.env.example
+
+# --- ML artefacts (tracked by MLflow later, not Git) ---
+mlruns/
+mlartifacts/
+models/
+
+# --- Data: ignore everything except the folder placeholders ---
+# Git cannot re-include a file whose parent folder is ignored, so we ignore
+# the *contents* (data/**), re-include every sub-folder (!data/**/), and then
+# re-include only the .gitkeep files.
+data/**
+!data/**/
+!data/**/.gitkeep
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- Private mentoring guide (not for the public repo) ---
+*.docx

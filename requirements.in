@@ -1,0 +1,7 @@
+# Runtime dependencies (top-level only).
+# Edit this file, then regenerate the pinned file:
+#   pip-compile --strip-extras requirements.in -o requirements.txt
+pandas
+numpy
+scikit-learn
+pyarrow
