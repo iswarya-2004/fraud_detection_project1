@@ -9,8 +9,7 @@ import pytest
 CATEGORIES = ["grocery_pos", "misc_net", "gas_transport", "shopping_net"]
 
 
-@pytest.fixture
-def processed_xy() -> tuple[pd.DataFrame, pd.Series]:
+def make_processed_xy() -> tuple[pd.DataFrame, pd.Series]:
     """~600 time-sorted processed rows with a learnable fraud signal (big + night)."""
     from fraud.data.clean import clean
     from fraud.features.velocity import add_velocity
@@ -40,6 +39,21 @@ def processed_xy() -> tuple[pd.DataFrame, pd.Series]:
     )
     df = add_velocity(clean(raw)).sort_values("trans_date_trans_time").reset_index(drop=True)
     return df.drop(columns="is_fraud"), df["is_fraud"]
+
+
+@pytest.fixture
+def processed_xy() -> tuple[pd.DataFrame, pd.Series]:
+    return make_processed_xy()
+
+
+@pytest.fixture(scope="session")
+def fitted_tree_pipeline():
+    """A small LightGBM pipeline with the champion's structure, trained once per session."""
+    from fraud.training.models import build_model_pipeline
+
+    X, y = make_processed_xy()
+    pipe = build_model_pipeline("lgbm", params={"n_estimators": 30, "min_child_samples": 5})
+    return pipe.fit(X, y)
 
 
 @pytest.fixture

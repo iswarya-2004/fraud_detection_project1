@@ -31,3 +31,18 @@ ignore = ["N803", "N806"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra -q"
+markers = [
+    "postgres: needs a real PostgreSQL (set TEST_DATABASE_URL); skipped otherwise",
+]
+filterwarnings = [
+    # Third-party noise that says nothing about our code.
+    "ignore::PendingDeprecationWarning:shap.*",
+    "ignore:LightGBM binary classifier with TreeExplainer:UserWarning",
+]
+
+[tool.coverage.run]
+source = ["src/fraud"]
+
+[tool.coverage.report]
+show_missing = false
+skip_covered = false

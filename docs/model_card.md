@@ -12,7 +12,7 @@
 | **Pipeline** | `FeatureBuilder` (row features) → `ColumnTransformer` (encoding) → LightGBM, saved as one artifact |
 | **Inputs** | A transaction (amount, category, timestamp, cardholder DOB) **plus** point-in-time card history: spend and count in the last 24 h, hours since the previous transaction, amount ÷ the card's previous mean |
 | **Features used (9)** | `amt`, `amt_sum_24h`, `txn_count_24h`, `category`, `age`, `hours_since_prev_txn`, `is_night`, `hour`, `amt_to_card_mean_ratio` |
-| **Output** | A **risk score** in [0, 1]. Flag as fraud if score ≥ **0.404** (stored on the model version) |
+| **Output** | A **risk score** in [0, 1]. Review if score ≥ **0.404** (stored on the model version); the API blocks at ≥ 0.97 (a policy setting, [api.md §3](api.md#3-decisions-three-bands)) |
 | **Hyperparameters** | [`configs/best_params_lgbm.json`](../configs/best_params_lgbm.json) (Optuna, 50 trials) |
 | **Code** | [`src/fraud/training/`](../src/fraud/training/) |
 
@@ -76,3 +76,5 @@ flag = scores >= threshold
 ```
 
 The input DataFrame needs the cleaned transaction columns plus the history features produced by `fraud.features.velocity.add_velocity`.
+
+In practice, use the API (`POST /v1/predict`, [`api.md`](api.md)). It builds the history features from the card's stored transactions with the same code (parity verified on real data), applies the decision bands and returns the top 5 reasons.

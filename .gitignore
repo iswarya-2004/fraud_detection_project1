@@ -48,3 +48,6 @@ Thumbs.db
 # --- Experiment tracking & tuning stores (local) ---
 mlflow.db
 optuna.db
+
+# --- Runtime logs (API fallback file, etc.) ---
+logs/
