@@ -44,3 +44,7 @@ Thumbs.db
 
 # --- Private mentoring guide (not for the public repo) ---
 *.docx
+
+# --- Experiment tracking & tuning stores (local) ---
+mlflow.db
+optuna.db

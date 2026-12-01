@@ -1,0 +1,21 @@
+{
+  "model": "lgbm",
+  "imbalance": "weights",
+  "drop": [
+    "txn_count_1h",
+    "distance_km",
+    "day_of_week"
+  ],
+  "params": {
+    "n_estimators": 600,
+    "learning_rate": 0.04449503670518247,
+    "num_leaves": 56,
+    "min_child_samples": 109,
+    "subsample": 0.9695181765265547,
+    "colsample_bytree": 0.8311584718040067,
+    "reg_lambda": 1.2591233134842559,
+    "subsample_freq": 1
+  },
+  "cv_pr_auc_mean": 0.9775837746536663,
+  "trials": 50
+}

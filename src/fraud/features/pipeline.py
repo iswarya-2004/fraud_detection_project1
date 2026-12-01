@@ -14,6 +14,7 @@ construction (``remainder="drop"``).
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Literal
 
 import numpy as np
@@ -41,8 +42,11 @@ LINEAR_PLAIN_FEATURES = [
     "txn_count_24h",
 ]
 
-# Tree models: split thresholds are unaffected by monotonic transforms or scaling, and
-# NaN is handled natively, so raw values pass straight through.
+# Tree models: split thresholds are unaffected by monotonic transforms or scaling, so raw
+# values pass through. The only missing value (hours_since_prev_txn on a card's first
+# transaction) becomes -1, a value trees can isolate with one split. A constant learns
+# nothing from data, and it keeps resamplers such as SMOTE (which reject NaN) usable.
+TREE_MISSING_VALUE = -1
 TREE_NUMERIC_FEATURES = [
     "amt",
     "hour",
@@ -57,9 +61,25 @@ TREE_NUMERIC_FEATURES = [
     "hours_since_prev_txn",
 ]
 
+ALL_FEATURES = set(
+    LINEAR_LOG_FEATURES + LINEAR_PLAIN_FEATURES + TREE_NUMERIC_FEATURES + CATEGORICAL_FEATURES
+)
 
-def build_preprocessor(model_type: ModelType = "linear") -> ColumnTransformer:
-    """Column-wise preprocessing. All parameters are learned in ``fit`` (train only)."""
+
+def build_preprocessor(
+    model_type: ModelType = "linear", drop: Collection[str] = ()
+) -> ColumnTransformer:
+    """Column-wise preprocessing. All parameters are learned in ``fit`` (train only).
+
+    `drop` removes features by name (used by feature selection, step 2.5).
+    """
+    unknown = set(drop) - set(ALL_FEATURES)
+    if unknown:
+        raise ValueError(f"Cannot drop unknown features: {sorted(unknown)}")
+
+    def keep(cols: list[str]) -> list[str]:
+        return [c for c in cols if c not in drop]
+
     if model_type == "linear":
         # add_indicator=True adds a "was missing" flag (a card's first transaction).
         log_branch = make_pipeline(
@@ -69,21 +89,25 @@ def build_preprocessor(model_type: ModelType = "linear") -> ColumnTransformer:
         )
         plain_branch = make_pipeline(SimpleImputer(strategy="median"), StandardScaler())
         transformers = [
-            ("log_num", log_branch, LINEAR_LOG_FEATURES),
-            ("num", plain_branch, LINEAR_PLAIN_FEATURES),
+            ("log_num", log_branch, keep(LINEAR_LOG_FEATURES)),
+            ("num", plain_branch, keep(LINEAR_PLAIN_FEATURES)),
             (
                 "cat",
                 OneHotEncoder(handle_unknown="ignore", sparse_output=False),
-                CATEGORICAL_FEATURES,
+                keep(CATEGORICAL_FEATURES),
             ),
         ]
     elif model_type == "tree":
         transformers = [
-            ("num", "passthrough", TREE_NUMERIC_FEATURES),
+            (
+                "num",
+                SimpleImputer(strategy="constant", fill_value=TREE_MISSING_VALUE),
+                keep(TREE_NUMERIC_FEATURES),
+            ),
             (
                 "cat",
                 OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
-                CATEGORICAL_FEATURES,
+                keep(CATEGORICAL_FEATURES),
             ),
         ]
     else:
@@ -92,9 +116,11 @@ def build_preprocessor(model_type: ModelType = "linear") -> ColumnTransformer:
     return ColumnTransformer(transformers, remainder="drop", verbose_feature_names_out=False)
 
 
-def build_feature_pipeline(model_type: ModelType = "linear") -> Pipeline:
+def build_feature_pipeline(
+    model_type: ModelType = "linear", drop: Collection[str] = ()
+) -> Pipeline:
     """FeatureBuilder (stateless) followed by the fitted ColumnTransformer."""
     pipe = Pipeline(
-        [("features", FeatureBuilder()), ("preprocess", build_preprocessor(model_type))]
+        [("features", FeatureBuilder()), ("preprocess", build_preprocessor(model_type, drop))]
     )
     return pipe.set_output(transform="pandas")
