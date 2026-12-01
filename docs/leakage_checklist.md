@@ -34,10 +34,10 @@ Check every feature against this list before it goes into a model. Phase 2 featu
 | L2 | **No feature uses data after the transaction time.** Rolling and velocity windows end *at* the current transaction | `closed="left"` windows; `test_future_rows_do_not_change_past_features` | ✅ Enforced |
 | L3 | **No customer-level statistic is computed on the full dataset.** For example, a card's average amount must use only that card's *earlier* transactions, not all of its transactions | Running total minus current amount; `test_current_transaction_is_excluded` | ✅ Enforced |
 | L4 | **Fit preprocessing on train only.** Scalers, encoders, imputers and target encoders are fitted on train and then *applied* to valid and test | `ColumnTransformer` inside a `Pipeline`; `test_scaling_is_learned_from_fit_data_only` | ✅ Enforced (Phase 3 must call `fit` on train only) |
-| L5 | **Resampling only on train.** SMOTE and undersampling are never applied to valid or test | `imblearn` pipeline inside cross-validation | 🔜 Phase 3 |
+| L5 | **Resampling only on train.** SMOTE and undersampling are never applied to valid or test | `imblearn` pipeline: the sampler runs only in `fit`; `test_resampling_only_happens_during_fit` | ✅ Enforced |
 | L6 | **No ID-like columns as features**: `trans_num`, `cc_num`, `unix_time`, row index | Explicit feature allow-list | ✅ Documented in data card |
 | L7 | **No peeking at the test set.** EDA, tuning and threshold choice use train and valid only; test is used once at the end | EDA notebook reads `train.parquet` only | ✅ Followed in Step 1.3 |
-| L8 | **Time-aware cross-validation.** CV inside train uses forward-chaining folds (`TimeSeriesSplit`), not shuffled K-fold | Phase 3 | 🔜 Phase 3 |
+| L8 | **Time-aware cross-validation.** CV inside train uses forward-chaining folds (`TimeSeriesSplit`), not shuffled K-fold | `training/cv.py` (rejects unsorted data); used for imbalance, feature selection and tuning | ✅ Enforced |
 | L9 | **Train/serve parity.** Features are computed by the same code in training and in the API, using only data available at request time | Row features live inside the pipeline (`FeatureBuilder`); history semantics are defined by `add_velocity` | 🟡 Row features done; API history lookup in Phase 6 |
 
 ## 3. Known risks specific to this dataset
@@ -55,12 +55,12 @@ Definitions are in [`features.md`](features.md).
 
 | Feature | Inputs | Uses only past data? | Learned parameters fitted on train only? | Reviewed |
 |---|---|---|---|---|
-| `hour`, `day_of_week`, `is_night` | timestamp | ✅ current row only | Scaler (linear) | ✅ 2026-12-01 |
+| `hour`, `day_of_week`, `is_night` | timestamp | ✅ current row only | Scaler (linear) | ✅ 2026-12-01 (`day_of_week` dropped in step 2.5) |
 | `age` | timestamp, dob | ✅ age at transaction time | Scaler (linear) | ✅ (fairness review in Phase 3) |
-| `distance_km` | cardholder and merchant lat/long | ✅ current row only | Scaler (linear) | ✅ |
+| `distance_km` | cardholder and merchant lat/long | ✅ current row only | Scaler (linear) | ✅ (dropped in step 2.5) |
 | `amt` / `amt_log` | amt | ✅ current row only | Scaler (linear) | ✅ |
 | `category` | category | ✅ current row only | Category list (one-hot / ordinal) | ✅ |
-| `txn_count_1h`, `txn_count_24h` | card's earlier timestamps | ✅ window [t − w, t) | Scaler (linear) | ✅ tested |
+| `txn_count_1h`, `txn_count_24h` | card's earlier timestamps | ✅ window [t − w, t) | Scaler (linear) | ✅ tested (`txn_count_1h` dropped in step 2.5) |
 | `amt_sum_24h` | card's earlier amounts | ✅ window [t − 24h, t) | Scaler (linear) | ✅ tested |
 | `amt_to_card_mean_ratio` | card's earlier amounts | ✅ previous rows only | Scaler (linear) | ✅ tested |
 | `hours_since_prev_txn` | card's previous timestamp | ✅ | Imputation median + scaler (linear) | ✅ tested |

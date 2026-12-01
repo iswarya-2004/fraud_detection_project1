@@ -2,8 +2,44 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
+
+CATEGORIES = ["grocery_pos", "misc_net", "gas_transport", "shopping_net"]
+
+
+@pytest.fixture
+def processed_xy() -> tuple[pd.DataFrame, pd.Series]:
+    """~600 time-sorted processed rows with a learnable fraud signal (big + night)."""
+    from fraud.data.clean import clean
+    from fraud.features.velocity import add_velocity
+
+    rng = np.random.default_rng(0)
+    n = 600
+    times = pd.Timestamp("2019-01-01") + pd.to_timedelta(np.sort(rng.uniform(0, 60, n)), unit="D")
+    is_fraud = (rng.random(n) < 0.12).astype("int64")
+    amt = np.where(is_fraud == 1, rng.uniform(300, 1200, n), rng.uniform(1, 150, n)).round(2)
+    raw = pd.DataFrame(
+        {
+            "trans_date_trans_time": times.strftime("%Y-%m-%d %H:%M:%S"),
+            "cc_num": rng.integers(1, 30, n),
+            "merchant": "fraud_M",
+            "category": rng.choice(CATEGORIES, n),
+            "amt": amt,
+            "gender": rng.choice(["F", "M"], n),
+            "city_pop": rng.integers(100, 100_000, n),
+            "lat": rng.uniform(30, 45, n),
+            "long": rng.uniform(-110, -80, n),
+            "merch_lat": rng.uniform(30, 45, n),
+            "merch_long": rng.uniform(-110, -80, n),
+            "dob": "1980-05-05",
+            "trans_num": [f"t{i}" for i in range(n)],
+            "is_fraud": is_fraud,
+        }
+    )
+    df = add_velocity(clean(raw)).sort_values("trans_date_trans_time").reset_index(drop=True)
+    return df.drop(columns="is_fraud"), df["is_fraud"]
 
 
 @pytest.fixture

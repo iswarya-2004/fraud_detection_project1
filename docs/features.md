@@ -93,6 +93,8 @@ Each feature is scored **on its own** with PR-AUC, in whichever direction works 
 - **`distance_km` and `day_of_week` show no signal.** The median distance is about 78 km for both fraud and legit, which suggests the simulator places merchants the same way for both. They're kept for now and are the first candidates to drop in step 2.5, with evidence from model importance, not this table alone.
 - **This is a sanity check, not feature selection.** Choosing features on univariate scores ignores interactions.
 
+> **Outcome of step 2.5** (done in Phase 3, see [`modeling.md`](modeling.md) §5): `txn_count_1h`, `distance_km` and `day_of_week` were **dropped** after a CV ablation showed no loss. `txn_count_24h`, weak here (1.1×), turned out to be the model's 2nd most important feature through interactions. They're still computed (so the pipeline can re-test them later) but excluded via the `drop` list in `configs/best_params_lgbm.json`.
+
 ---
 
 ## 5. Step 2.4: The pipeline (fit on train, apply everywhere)
@@ -107,11 +109,11 @@ X_valid = pipe.transform(valid_df)  # applies the identical transformation
 
 | | `linear` (logistic regression, …) | `tree` (random forest, XGBoost, LightGBM) |
 |---|---|---|
-| Heavy-tailed numerics (`amt_sum_24h`, ratio, hours) | median-impute (+ missing flag) → `log1p` → standardise | pass through |
-| Other numerics | median-impute → standardise | pass through (NaN allowed) |
+| Heavy-tailed numerics (`amt_sum_24h`, ratio, hours) | median-impute (+ missing flag) → `log1p` → standardise | pass through; missing gap → −1 |
+| Other numerics | median-impute → standardise | pass through |
 | Amount | `amt_log` | `amt` |
 | `category` | one-hot, unseen category → all zeros | ordinal, unseen category → −1 |
-| Output (on valid) | 26 columns, 0 NaN | 12 columns, NaN only for a card's first transaction |
+| Output (on valid) | 26 columns, 0 NaN | 12 columns, 0 NaN (a card's first transaction has `hours_since_prev_txn` = −1) |
 
 **Design rules:**
 - **Allow-list:** `ColumnTransformer(remainder="drop")` passes only named features. IDs (`cc_num`, `trans_num`), the label, `gender`, `merchant` and raw coordinates **can't** reach the model, and a test enforces this.

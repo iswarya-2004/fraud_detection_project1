@@ -4,8 +4,13 @@
 #
 #    pip-compile --output-file=requirements-dev.txt --strip-extras requirements-dev.in
 #
+alembic==1.20.1
+    # via
+    #   -c requirements.txt
+    #   optuna
 anyio==4.16.0
     # via
+    #   -c requirements.txt
     #   httpx
     #   jupyter-server
 argon2-cffi==25.1.0
@@ -20,6 +25,7 @@ async-lru==2.4.0
     # via jupyterlab
 attrs==26.1.0
     # via
+    #   -c requirements.txt
     #   jsonschema
     #   referencing
 babel==2.18.0
@@ -34,33 +40,48 @@ build==1.6.1
     # via pip-tools
 certifi==2026.11.20
     # via
+    #   -c requirements.txt
     #   httpcore
     #   httpx
     #   kaggle
     #   kagglesdk
     #   requests
 cffi==2.1.1
-    # via argon2-cffi-bindings
+    # via
+    #   -c requirements.txt
+    #   argon2-cffi-bindings
 cfgv==3.5.0
     # via pre-commit
-charset-normalizer==3.5.2
-    # via requests
+charset-normalizer==3.5.3
+    # via
+    #   -c requirements.txt
+    #   requests
 click==8.5.1
-    # via pip-tools
+    # via
+    #   -c requirements.txt
+    #   pip-tools
 colorama==0.4.6
     # via
+    #   -c requirements.txt
     #   build
+    #   colorlog
     #   ipython
     #   pytest
     #   tqdm
+colorlog==6.12.0
+    # via optuna
 comm==0.2.3
     # via
     #   ipykernel
     #   ipywidgets
 contourpy==1.3.3
-    # via matplotlib
+    # via
+    #   -c requirements.txt
+    #   matplotlib
 cycler==0.12.1
-    # via matplotlib
+    # via
+    #   -c requirements.txt
+    #   matplotlib
 debugpy==1.8.22
     # via ipykernel
 defusedxml==0.7.1
@@ -76,11 +97,15 @@ filelock==4.3.0
     #   python-discovery
     #   virtualenv
 fonttools==4.69.1
-    # via matplotlib
+    # via
+    #   -c requirements.txt
+    #   matplotlib
 fqdn==1.6.0
     # via jsonschema
 h11==0.16.0
-    # via httpcore
+    # via
+    #   -c requirements.txt
+    #   httpcore
 httpcore==1.0.9
     # via httpx
 httpx==0.28.1
@@ -89,6 +114,7 @@ identify==2.6.20
     # via pre-commit
 idna==3.20
     # via
+    #   -c requirements.txt
     #   anyio
     #   httpx
     #   jsonschema
@@ -116,6 +142,7 @@ jedi==0.20.1
     # via ipython
 jinja2==3.1.6
     # via
+    #   -c requirements.txt
     #   jupyter-server
     #   jupyterlab
     #   jupyterlab-server
@@ -188,19 +215,29 @@ kaggle==2.2.5
 kagglesdk==0.1.38
     # via kaggle
 kiwisolver==1.5.1
-    # via matplotlib
+    # via
+    #   -c requirements.txt
+    #   matplotlib
 lark==1.3.1
     # via rfc3987-syntax
+mako==1.4.3
+    # via
+    #   -c requirements.txt
+    #   alembic
 markdown-it-py==4.3.0
     # via
     #   jupytext
     #   mdit-py-plugins
 markupsafe==3.0.4
     # via
+    #   -c requirements.txt
     #   jinja2
+    #   mako
     #   nbconvert
 matplotlib==3.11.2
-    # via -r requirements-dev.in
+    # via
+    #   -c requirements.txt
+    #   -r requirements-dev.in
 matplotlib-inline==0.2.2
     # via
     #   ipykernel
@@ -238,10 +275,14 @@ numpy==2.4.6
     #   -c requirements.txt
     #   contourpy
     #   matplotlib
+    #   optuna
+optuna==5.1.0
+    # via -r requirements-dev.in
 overrides==7.7.0
     # via jupyter-server
-packaging==26.3
+packaging==26.4
     # via
+    #   -c requirements.txt
     #   build
     #   ipykernel
     #   jupyter-events
@@ -252,6 +293,7 @@ packaging==26.3
     #   kaggle
     #   matplotlib
     #   nbconvert
+    #   optuna
     #   pytest
     #   virtualenv
     #   wheel
@@ -260,7 +302,9 @@ pandocfilters==1.5.1
 parso==0.8.7
     # via jedi
 pillow==13.0.0
-    # via matplotlib
+    # via
+    #   -c requirements.txt
+    #   matplotlib
 pip-tools==7.7.0
     # via -r requirements-dev.in
 platformdirs==4.14.8
@@ -279,6 +323,7 @@ prompt-toolkit==3.0.53
     #   jupyter-console
 protobuf==7.36.2
     # via
+    #   -c requirements.txt
     #   kaggle
     #   kagglesdk
 psutil==7.2.2
@@ -286,7 +331,9 @@ psutil==7.2.2
 pure-eval==0.2.4
     # via stack-data
 pycparser==3.12
-    # via cffi
+    # via
+    #   -c requirements.txt
+    #   cffi
 pygments==2.21.0
     # via
     #   ipython
@@ -295,7 +342,9 @@ pygments==2.21.0
     #   nbconvert
     #   pytest
 pyparsing==3.3.3
-    # via matplotlib
+    # via
+    #   -c requirements.txt
+    #   matplotlib
 pyproject-hooks==1.3.3
     # via
     #   build
@@ -312,7 +361,9 @@ python-dateutil==4.0.0
 python-discovery==1.9.6
     # via virtualenv
 python-dotenv==1.2.4
-    # via kaggle
+    # via
+    #   -c requirements.txt
+    #   kaggle
 python-json-logger==4.2.0
     # via jupyter-events
 python-slugify==9.2.0
@@ -324,8 +375,10 @@ pywinpty==3.1.2
     #   terminado
 pyyaml==6.0.4
     # via
+    #   -c requirements.txt
     #   jupyter-events
     #   jupytext
+    #   optuna
     #   pre-commit
 pyzmq==27.3.0
     # via
@@ -340,6 +393,7 @@ referencing==0.37.0
     #   jupyter-events
 requests==2.34.2
     # via
+    #   -c requirements.txt
     #   jupyterlab-server
     #   kaggle
     #   kagglesdk
@@ -365,6 +419,11 @@ six==1.17.0
     # via rfc3339-validator
 soupsieve==2.10
     # via beautifulsoup4
+sqlalchemy==2.1.9
+    # via
+    #   -c requirements.txt
+    #   alembic
+    #   optuna
 stack-data==0.6.3
     # via ipython
 terminado==0.18.1
@@ -384,7 +443,10 @@ tornado==6.6.1
     #   notebook
     #   terminado
 tqdm==4.70.1
-    # via kaggle
+    # via
+    #   -c requirements.txt
+    #   kaggle
+    #   optuna
 traitlets==5.16.1
     # via
     #   ipykernel
@@ -403,12 +465,15 @@ traitlets==5.16.1
     #   nbformat
 typing-extensions==4.16.0
     # via
+    #   -c requirements.txt
+    #   alembic
     #   anyio
     #   beautifulsoup4
     #   ipython
     #   jupyter-client
     #   jupyterlab
     #   referencing
+    #   sqlalchemy
 tzdata==2026.6
     # via
     #   -c requirements.txt
@@ -418,12 +483,15 @@ uri-template==1.3.0
     # via jsonschema
 urllib3==2.8.0
     # via
+    #   -c requirements.txt
     #   kaggle
     #   requests
 virtualenv==21.15.12
     # via pre-commit
 wcwidth==0.9.5
-    # via prompt-toolkit
+    # via
+    #   -c requirements.txt
+    #   prompt-toolkit
 webcolors==25.10.0
     # via jsonschema
 webencodings==0.6.1

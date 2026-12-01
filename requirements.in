@@ -5,3 +5,8 @@ pandas
 numpy
 scikit-learn
 pyarrow
+imbalanced-learn
+xgboost
+lightgbm
+shap
+mlflow

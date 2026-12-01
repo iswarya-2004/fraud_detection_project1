@@ -22,6 +22,13 @@ def test_only_allow_listed_columns_reach_the_model(
     assert len(out) == len(processed)
 
 
+def test_tree_output_has_no_nan_and_marks_first_transaction(processed: pd.DataFrame) -> None:
+    out = build_feature_pipeline("tree").fit_transform(processed)
+    assert out.notna().all().all()  # SMOTE-compatible
+    # Each of the 3 cards in the fixture has a first transaction with no previous gap.
+    assert (out["hours_since_prev_txn"] == -1).sum() == processed["cc_num"].nunique()
+
+
 def test_linear_output_is_complete_and_numeric(processed: pd.DataFrame) -> None:
     out = build_feature_pipeline("linear").fit_transform(processed)
     assert out.notna().all().all()  # first-transaction NaNs were imputed
@@ -49,6 +56,20 @@ def test_unseen_category_does_not_crash(processed: pd.DataFrame, model_type: str
         assert out["category"].item() == -1
     else:
         assert out.filter(like="category_").sum(axis=1).item() == 0
+
+
+@pytest.mark.parametrize("model_type", ["linear", "tree"])
+def test_drop_removes_features(processed: pd.DataFrame, model_type: str) -> None:
+    out = build_feature_pipeline(model_type, drop=["distance_km", "day_of_week"]).fit_transform(
+        processed
+    )
+    assert not {"distance_km", "day_of_week"} & set(out.columns)
+    assert "hour" in out.columns
+
+
+def test_dropping_unknown_feature_fails() -> None:
+    with pytest.raises(ValueError, match="unknown features"):
+        build_feature_pipeline("tree", drop=["not_a_feature"])
 
 
 def test_invalid_model_type_rejected() -> None:
