@@ -1,0 +1,16 @@
+# Allow-list: send NOTHING to the Docker build except the files named below.
+# Safer than listing what to exclude: a new secret, dataset or private document can
+# never slip into an image by accident (.env, data/ ~770 MB, mlflow.db, the *.docx guide).
+*
+
+!src/
+!migrations/
+!alembic.ini
+!pyproject.toml
+!README.md
+!requirements.txt
+!docker/
+
+# Even inside allowed folders, never ship caches.
+**/__pycache__
+**/*.py[cod]

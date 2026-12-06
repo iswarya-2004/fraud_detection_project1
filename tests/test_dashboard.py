@@ -13,7 +13,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from api_support import HEADERS, payload
-from fraud.dashboard import charts
+from fraud.dashboard import charts, selfcheck
 from fraud.dashboard import client as client_module
 from fraud.dashboard.client import ApiClient, ApiError
 
@@ -196,3 +196,29 @@ def test_pages_explain_an_unreachable_api(monkeypatch) -> None:
         if page.name == "1_Score.py":  # calls the API only when the form is submitted
             at.button[0].click().run()
         assert at.error and "Cannot reach the API" in at.error[0].value, page.name
+
+
+# --- container self-check (run inside the dashboard container by the smoke test) -------
+
+
+def test_selfcheck_passes_against_a_ready_api(dashboard_api, capsys) -> None:
+    assert selfcheck.main() == 0
+    assert "OK dashboard" in capsys.readouterr().out
+
+
+def test_selfcheck_fails_on_a_wrong_key(client, monkeypatch, capsys) -> None:
+    client.headers.update({"X-API-Key": "wrong-key"})
+    monkeypatch.setattr(client_module, "_override", ApiClient(client))
+    assert selfcheck.main() == 1
+    assert "FAIL" in capsys.readouterr().out
+
+
+def test_selfcheck_fails_when_api_not_ready(monkeypatch, capsys) -> None:
+    def not_ready(request):
+        body = {"status": "not_ready", "checks": {"model": "not_loaded", "database": "ok"}}
+        return httpx.Response(503, json=body)
+
+    offline = ApiClient(httpx.Client(transport=httpx.MockTransport(not_ready), base_url="http://x"))
+    monkeypatch.setattr(client_module, "_override", offline)
+    assert selfcheck.main() == 1
+    assert "not ready" in capsys.readouterr().out
