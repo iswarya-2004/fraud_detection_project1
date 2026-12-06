@@ -93,3 +93,54 @@ def add_feedback(
         raise AlreadyLabelledError(str(prediction_id)) from exc
     session.refresh(feedback)
     return feedback
+
+
+def list_predictions(
+    session: Session, decision: str | None, unlabelled: bool, limit: int
+) -> list[tuple[Prediction, Transaction, Feedback | None]]:
+    """Predictions with their transaction and label (if any), highest risk first.
+
+    The review queue = decision "review" and no label yet: the work still to do.
+    """
+    stmt = (
+        select(Prediction, Transaction, Feedback)
+        .join(Transaction, Prediction.transaction_id == Transaction.id)
+        .outerjoin(Feedback, Feedback.prediction_id == Prediction.id)
+    )
+    if decision is not None:
+        stmt = stmt.where(Prediction.decision == decision)
+    if unlabelled:
+        stmt = stmt.where(Feedback.id.is_(None))
+    stmt = stmt.order_by(Prediction.score.desc(), Prediction.created_at).limit(limit)
+    return [tuple(row) for row in session.execute(stmt).all()]
+
+
+MONITORING_COLUMNS = [
+    "created_at",
+    "decision",
+    "score",
+    "latency_ms",
+    "history_available",
+    "is_fraud",
+]
+
+
+def monitoring_rows(session: Session, since: datetime) -> pd.DataFrame:
+    """One small row per prediction since `since` (plus its label, if one arrived).
+
+    Aggregated in Python by fraud.monitoring.summary; fine at this project's scale. At
+    real volume the aggregation would move into SQL or a metrics system (Phase 7).
+    """
+    stmt = (
+        select(
+            Prediction.created_at,
+            Prediction.decision,
+            Prediction.score,
+            Prediction.latency_ms,
+            Prediction.history_available,
+            Feedback.is_fraud,
+        )
+        .outerjoin(Feedback, Feedback.prediction_id == Prediction.id)
+        .where(Prediction.created_at >= since)
+    )
+    return pd.DataFrame(session.execute(stmt).all(), columns=MONITORING_COLUMNS)

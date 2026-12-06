@@ -27,6 +27,9 @@ ignore = ["N803", "N806"]
 
 [tool.ruff.lint.per-file-ignores]
 "notebooks/*" = ["E402"]  # notebooks often import mid-file
+# Streamlit page files are named "1_Score.py" etc.: the number sets the menu order.
+"src/fraud/dashboard/pages/*" = ["N999"]
+"src/fraud/dashboard/Home.py" = ["N999"]  # Streamlit shows the file name in the menu
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

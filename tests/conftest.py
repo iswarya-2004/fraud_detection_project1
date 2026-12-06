@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import matplotlib
+
+# Headless plotting: the default Tk backend creates GUI objects that later get cleaned up
+# on other threads (Streamlit's AppTest), producing "Exception ignored in __del__" noise.
+matplotlib.use("Agg")
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -78,3 +84,36 @@ def raw_df() -> pd.DataFrame:
             "is_fraud": [0, 1, 0, 0, 1, 0],
         }
     )
+
+
+# --- API fixtures (helpers in api_support.py) ------------------------------------------
+
+
+@pytest.fixture
+def bundle(fitted_tree_pipeline):
+    from fraud.serving.model import make_bundle
+
+    return make_bundle(fitted_tree_pipeline, "fraud-detector", "7", 0.4, 0.9)
+
+
+@pytest.fixture
+def settings(tmp_path):
+    from sqlalchemy import create_engine
+
+    from api_support import make_settings
+    from fraud.db.models import Base
+
+    s = make_settings(tmp_path)
+    Base.metadata.create_all(create_engine(s.database_url))  # Alembic's job in production
+    return s
+
+
+@pytest.fixture
+def client(settings, bundle):
+    from fastapi.testclient import TestClient
+
+    from fraud.api.main import create_app
+
+    app = create_app(settings, model_loader=lambda _: bundle)
+    with TestClient(app) as c:  # `with` runs the startup (lifespan) code
+        yield c

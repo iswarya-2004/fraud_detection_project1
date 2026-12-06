@@ -20,7 +20,7 @@ from fastapi import FastAPI
 
 from fraud.api.errors import install_exception_handlers
 from fraud.api.observability import RequestContextMiddleware, configure_logging
-from fraud.api.routers import feedback, health, predict
+from fraud.api.routers import feedback, health, predict, reports
 from fraud.api.schemas import ErrorResponse
 from fraud.db.session import make_engine, make_session_factory
 from fraud.serving.model import ModelBundle, load_champion
@@ -73,4 +73,5 @@ def create_app(
     app.include_router(health.router)
     app.include_router(predict.router, prefix="/v1")
     app.include_router(feedback.router, prefix="/v1")
+    app.include_router(reports.router, prefix="/v1")
     return app

@@ -174,7 +174,7 @@ def test_score_and_explain_matches_the_pipeline(fitted_tree_pipeline, processed_
     sample = X.drop(columns=["gender", "city_pop"]).head(25)  # serving cannot supply these
     bundle = make_bundle(fitted_tree_pipeline, "m", "1", 0.4, 0.9)
 
-    scores, reasons = score_and_explain(bundle, sample)
+    scores, reasons, _, _ = score_and_explain(bundle, sample)
 
     expected = fitted_tree_pipeline.predict_proba(X.head(25))[:, 1]
     np.testing.assert_allclose(scores, expected)
@@ -192,9 +192,24 @@ def test_reasons_are_fraud_class_contributions(fitted_tree_pipeline, processed_x
 
     X, _ = processed_xy
     bundle = make_bundle(fitted_tree_pipeline, "m", "1", 0.4, 0.9)
-    _, reasons = score_and_explain(bundle, X.head(3))
+    reasons = score_and_explain(bundle, X.head(3)).reasons
     reference = tree_shap(fitted_tree_pipeline, X.head(3))
     for i in range(3):
         ref = dict(zip(reference.feature_names, reference.values[i], strict=True))
         for r in reasons[i]:
             assert r["contribution"] == pytest.approx(ref[r["feature"]], abs=1e-4)
+
+
+def test_base_value_plus_contributions_equals_model_output(fitted_tree_pipeline, processed_xy):
+    """The waterfall chart's guarantee: it ends exactly at the model's own output."""
+    from scipy.special import expit
+
+    X, _ = processed_xy
+    bundle = make_bundle(fitted_tree_pipeline, "m", "1", 0.4, 0.9)
+    result = score_and_explain(bundle, X.head(20))
+    model = fitted_tree_pipeline.steps[-1][1]
+    from fraud.explain.shap_utils import model_input
+
+    raw = model.predict(model_input(fitted_tree_pipeline, X.head(20)), raw_score=True)
+    np.testing.assert_allclose(result.log_odds, raw, atol=1e-6)
+    np.testing.assert_allclose(expit(result.log_odds), result.scores, atol=1e-6)
