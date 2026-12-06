@@ -145,4 +145,4 @@ before merging* and *Require status checks to pass*. Select `lint`, `test` and
 | The dataset comes from Kaggle at CI time (then cached) | If Kaggle changes access rules, the job fails on a cache miss; add `KAGGLE_USERNAME` / `KAGGLE_KEY` repository secrets |
 | Windows-compiled lock files patched with `sed` in 3 places (2 Dockerfiles, CI) | A new Windows-only dependency would break the Linux build until added to the rules; a cross-platform lock (e.g. `uv pip compile --universal`) would remove the patching |
 | No image vulnerability scan yet | Base-image CVEs (Phase 6) are not blocked; a scanner step (e.g. Trivy) could fail on critical ones |
-| CD publishes images but does not deploy | Deployment, smoke test on the server and automatic rollback are Phase 8 |
+| Deploying is a separate, optional step | CD's `deploy` job hands over to [`deploy.yml`](../.github/workflows/deploy.yml) once a server is configured ([deployment.md](deployment.md)) |

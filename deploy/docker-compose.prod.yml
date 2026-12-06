@@ -1,0 +1,107 @@
+# Step 8.2: the PRODUCTION stack, run on the server from /srv/fraud-detection.
+#
+# Differences from the development docker-compose.yml:
+# - No `build:` sections. The server never builds; it pulls the images CD pushed to GHCR,
+#   chosen by Git SHA (IMAGE_TAG, set by deploy.sh). Same image as CI tested.
+# - Caddy is the ONLY service reachable from the internet (ports 80/443, automatic HTTPS).
+#   API, dashboard, Postgres and MLflow publish no public ports at all.
+# - MLflow is published on the server's loopback (127.0.0.1) only, so a model can be
+#   published through an SSH tunnel; nothing outside the server can reach it.
+# - Memory limits, log rotation, restart policies.
+#
+# IMPORTANT: Docker-published ports bypass the ufw firewall (Docker writes its own iptables
+# rules). That is why "do not publish it" is the real protection here, not the firewall.
+#
+# Managed by deploy.sh; by hand:  IMAGE_TAG=<git sha> docker compose -f docker-compose.prod.yml ps
+
+name: fraud-prod
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }  # without this, logs grow until the disk is full
+
+services:
+  caddy:
+    image: caddy:2.11
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"     # needed for the Let's Encrypt challenge + redirect to HTTPS
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"  # HTTP/3
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS (e.g. fraud-demo.duckdns.org) in .env}
+      DASHBOARD_USER: ${DASHBOARD_USER:?Set DASHBOARD_USER in .env}
+      DASHBOARD_PASSWORD_HASH: ${DASHBOARD_PASSWORD_HASH:?Set DASHBOARD_PASSWORD_HASH in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # TLS certificates: keep them, Let's Encrypt has rate limits
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+      dashboard: { condition: service_healthy }
+    mem_limit: 256m
+    logging: *logging
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    shm_size: 256mb
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fraud}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-fraud}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 1g
+    logging: *logging
+
+  mlflow:
+    image: ${IMAGE_PREFIX:?Set IMAGE_PREFIX in .env}/mlflow:${IMAGE_TAG:?IMAGE_TAG is set by deploy.sh}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:5000"  # server loopback only: reach it with an SSH tunnel
+    volumes:
+      - mlflowdata:/mlflow
+    mem_limit: 768m
+    logging: *logging
+
+  api:
+    image: ${IMAGE_PREFIX}/api:${IMAGE_TAG}
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      mlflow: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-fraud}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-fraud}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      API_KEYS: ${API_KEYS:?Set API_KEYS in .env}
+      CARD_HASH_SALT: ${CARD_HASH_SALT:?Set CARD_HASH_SALT in .env}
+      FALLBACK_LOG_PATH: /app/logs/predictions_fallback.jsonl
+      API_WORKERS: ${API_WORKERS:-2}
+    volumes:
+      - apilogs:/app/logs
+    mem_limit: 1536m  # measured ~565 MB idle with 2 workers (docs/containers.md)
+    logging: *logging
+
+  dashboard:
+    image: ${IMAGE_PREFIX}/dashboard:${IMAGE_TAG}
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    environment:
+      API_URL: http://api:8000
+      DASHBOARD_API_KEY: ${DASHBOARD_API_KEY:?Set DASHBOARD_API_KEY in .env}
+    mem_limit: 512m
+    logging: *logging
+
+volumes:
+  pgdata:
+  mlflowdata:
+  apilogs:
+  caddy_data:
+  caddy_config:

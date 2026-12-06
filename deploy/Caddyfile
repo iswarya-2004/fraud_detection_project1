@@ -1,0 +1,39 @@
+# Step 8.2: Caddy, the only public entry point. It gets and renews a Let's Encrypt
+# certificate for SITE_ADDRESS automatically (HTTPS with zero manual certificate work).
+#
+#   https://SITE_ADDRESS/            -> dashboard (behind a username + password)
+#   https://SITE_ADDRESS/v1/...      -> API (protected by its own X-API-Key)
+#   https://SITE_ADDRESS/health/...  -> API health checks (public, no data in them)
+#   https://SITE_ADDRESS/docs        -> API documentation (Swagger UI)
+#
+# {$NAME} = an environment variable of the Caddy container (see docker-compose.prod.yml).
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	@api path /v1/* /health/* /docs /docs/* /openapi.json /redoc
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	# Everything else is the dashboard. It holds an API key and shows predictions, so it
+	# must never be open to the internet: HTTP basic auth over HTTPS.
+	handle {
+		basic_auth {
+			{$DASHBOARD_USER} {$DASHBOARD_PASSWORD_HASH}
+		}
+		reverse_proxy dashboard:8501
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
