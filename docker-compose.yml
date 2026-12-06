@@ -1,10 +1,19 @@
-# Step 4.4: local PostgreSQL for the API (Phase 6 adds the api, mlflow and dashboard services).
+# The whole stack: PostgreSQL, MLflow registry, the API and the dashboard.
 #
-#   docker compose up -d db        # start (data survives restarts in the named volume)
-#   docker compose ps              # STATUS should say "healthy"
-#   docker compose down            # stop (add -v to also delete the data volume)
+#   docker compose up -d --build        # build images, start everything
+#   docker compose ps                   # all four should become "healthy"
+#   docker compose logs -f api          # JSON logs
+#   docker compose down                 # stop (add -v to also DELETE all data volumes)
+#   docker compose up -d db             # just the database, for local development
 #
-# Values come from .env (copy .env.example). Compose reads .env automatically.
+# First run only: the registry starts empty, so publish the model, then restart the API:
+#   python -m fraud.training.publish --check     # local registry -> http://127.0.0.1:5000
+#   docker compose restart api
+#
+# Inside this network containers reach each other by SERVICE NAME (db, mlflow, api),
+# never "localhost": inside a container, localhost is the container itself.
+# Values come from .env (see .env.example). Every port is bound to 127.0.0.1 only.
+
 services:
   db:
     image: postgres:16
@@ -16,7 +25,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-fraud}
     ports:
-      # Bound to 127.0.0.1 so the database is not reachable from other machines.
       # Host port 5433 avoids clashing with a locally installed Postgres on 5432.
       - "127.0.0.1:5433:5432"
     volumes:
@@ -27,5 +35,56 @@ services:
       timeout: 3s
       retries: 10
 
+  mlflow:
+    build:
+      context: .
+      dockerfile: docker/mlflow.Dockerfile
+    image: fraud-detection/mlflow:local
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - mlflowdata:/mlflow
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    image: fraud-detection/api:local
+    depends_on:
+      db:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    environment:
+      # "db" and "mlflow" are service names, resolved by Docker's internal DNS.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-fraud}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-fraud}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      API_KEYS: ${API_KEYS:?Set API_KEYS in .env}
+      CARD_HASH_SALT: ${CARD_HASH_SALT:?Set CARD_HASH_SALT in .env}
+      FALLBACK_LOG_PATH: /app/logs/predictions_fallback.jsonl
+      API_WORKERS: ${API_WORKERS:-2}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - apilogs:/app/logs  # the DB-down fallback file must survive a container restart
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/dashboard.Dockerfile
+    image: fraud-detection/dashboard:local
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_URL: http://api:8000
+      DASHBOARD_API_KEY: ${DASHBOARD_API_KEY:?Set DASHBOARD_API_KEY in .env}
+    ports:
+      - "127.0.0.1:8501:8501"
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  mlflowdata:
+  apilogs:
