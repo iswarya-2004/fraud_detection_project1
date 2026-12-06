@@ -26,9 +26,10 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
 # makes clients upload/download model files THROUGH the server (http), so the API
 # container needs no shared disk with it.
 # --allowed-hosts: MLflow 3 rejects Host headers it does not know (DNS-rebinding
-# protection); "mlflow:5000" is how other containers address it.
+# protection); "mlflow:5000" is how other containers address it, and "127.0.0.1:*"
+# allows publishing a model through an SSH tunnel on any local port (docs/deployment.md).
 # One worker: the registry is only called at API startup and when publishing a model.
 CMD ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "1", \
      "--backend-store-uri", "sqlite:////mlflow/mlflow.db", \
      "--artifacts-destination", "/mlflow/artifacts", "--serve-artifacts", \
-     "--allowed-hosts", "mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000"]
+     "--allowed-hosts", "mlflow,mlflow:5000,localhost,localhost:*,127.0.0.1,127.0.0.1:*"]

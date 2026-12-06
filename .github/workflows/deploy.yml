@@ -1,0 +1,93 @@
+# Step 8.3: deploy one Git SHA to the production server over SSH.
+#
+# - Called automatically by cd.yml after the images for a green commit are pushed.
+# - Run by hand (Actions tab -> Deploy -> Run workflow) with an OLDER SHA to roll back:
+#   its images are still in GHCR, so a rollback needs no rebuild.
+#
+# The server does the real work: deploy/deploy.sh pulls, switches, verifies and rolls back
+# by itself if the new version fails its checks. This job then checks from the internet.
+#
+# Skipped until the server is configured: repository/environment variable DEPLOY_HOST.
+# Setup and the list of variables/secrets: docs/deployment.md section 5.
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Git SHA to deploy (an image tag in GHCR). An older SHA = rollback."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read  # the server pulls images with this run's short-lived token
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false  # never stop a deploy halfway
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A GitHub "environment": holds the secrets, records every deployment, and can require
+    # a manual approval before production (Settings -> Environments -> production).
+    environment:
+      name: production
+      url: https://${{ vars.DEPLOY_DOMAIN }}
+    env:
+      SHA: ${{ inputs.sha }}
+      TARGET: ${{ vars.DEPLOY_USER || 'deploy' }}@${{ vars.DEPLOY_HOST }}
+      DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+      APP_DIR: /srv/fraud-detection
+    steps:
+      - name: Validate input
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{7,40}$ ]] || { echo "Not a Git SHA: '$SHA'"; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}  # deploy files of the SAME version as the images
+
+      - name: SSH key + pinned server identity
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          # The server's host key is pinned: if someone impersonates the server, SSH refuses
+          # (never use StrictHostKeyChecking=no in a pipeline).
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy deploy files
+        run: scp deploy/docker-compose.prod.yml deploy/Caddyfile deploy/deploy.sh "$TARGET:$APP_DIR/"
+
+      - name: Deploy on the server (pull, switch, verify, automatic rollback)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Log the server in to GHCR with THIS run's token (expires with the job). Sent on
+          # stdin, so it never appears in a command line or log.
+          printf '%s' "$GHCR_TOKEN" | ssh "$TARGET" "docker login ghcr.io -u '${{ github.actor }}' --password-stdin" > /dev/null
+          status=0
+          # $APP_DIR / $SHA are meant to expand HERE (runner) and be sent to the server.
+          # shellcheck disable=SC2029
+          ssh "$TARGET" "cd $APP_DIR && bash deploy.sh '$SHA'" || status=$?
+          ssh "$TARGET" "docker logout ghcr.io" > /dev/null || true
+          exit $status
+
+      - name: Check from the internet (DNS + TLS + Caddy + API)
+        run: |
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "https://$DOMAIN/health/ready"
+          {
+            echo "### Deployed \`$SHA\`"
+            echo "https://$DOMAIN"
+          } >> "$GITHUB_STEP_SUMMARY"

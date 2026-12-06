@@ -5,9 +5,14 @@
 #   ghcr.io/<owner>/fraud-detection/dashboard:<git sha>
 #   ghcr.io/<owner>/fraud-detection/mlflow:<git sha>
 #
-# The SHA tag is immutable: it always means exactly that commit. "latest" moves. Phase 8
-# deploys by SHA (IMAGE_TAG in docker-compose.yml), so a rollback = redeploy an older SHA.
-# Deploying to a server is Phase 8; this workflow only builds and publishes.
+# The SHA tag is immutable: it always means exactly that commit. "latest" moves. The
+# server deploys by SHA (IMAGE_TAG), so a rollback = redeploy an older SHA.
+#
+# Images are built for amd64 (Intel/AMD) AND arm64 (e.g. Oracle Cloud's free Ampere VMs);
+# the server pulls the one matching its CPU automatically.
+#
+# Step 8.3: after publishing, the `deploy` job hands over to deploy.yml (skipped until a
+# server is configured, see docs/deployment.md).
 name: CD
 
 on:
@@ -33,7 +38,9 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # arm64 is built under emulation: the API image took 24 min on the laptop (first build,
+    # no cache). Later builds reuse cached layers and are much faster.
+    timeout-minutes: 90
     strategy:
       fail-fast: true
       matrix:
@@ -47,6 +54,7 @@ jobs:
           ref: ${{ env.SHA }}
       - name: Image name (GHCR needs lowercase)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/fraud-detection/${{ matrix.image }}" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@v4  # emulates arm64 so this x86 runner can build it
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -57,6 +65,7 @@ jobs:
         with:
           context: .
           file: docker/${{ matrix.image }}.Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ env.SHA }}
@@ -76,3 +85,10 @@ jobs:
             echo "docker pull $IMAGE:$SHA"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: publish
+    uses: ./.github/workflows/deploy.yml
+    with:
+      sha: ${{ github.event.workflow_run.head_sha || github.sha }}
+    secrets: inherit
