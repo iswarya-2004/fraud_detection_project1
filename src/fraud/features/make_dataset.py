@@ -28,7 +28,12 @@ SPLITS = ("train", "valid", "test")
 
 
 def build(interim_dir: Path = INTERIM_DIR) -> dict[str, pd.DataFrame]:
-    parts = [pd.read_parquet(interim_dir / f"{s}.parquet").assign(split=s) for s in SPLITS]
+    return build_from_splits({s: pd.read_parquet(interim_dir / f"{s}.parquet") for s in SPLITS})
+
+
+def build_from_splits(splits: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Clean + history features for time-split raw frames (also used by the CI quality gate)."""
+    parts = [splits[s].assign(split=s) for s in SPLITS]
     df = pd.concat(parts, ignore_index=True)
     df = add_velocity(clean(df))  # history from the full timeline, past rows only
     return {
