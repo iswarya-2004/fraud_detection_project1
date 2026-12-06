@@ -8,77 +8,15 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
+from sqlalchemy import select
 
+from api_support import CARD, HEADERS, SALT, db_session, make_settings, payload
 from fraud.api.main import create_app
-from fraud.db.models import Base, Feedback, Prediction, Transaction
+from fraud.db.models import Feedback, Prediction, Transaction
 from fraud.serving.features import hash_card
-from fraud.serving.model import make_bundle
-from fraud.settings import Settings
-
-KEY = "test-key-1"
-HEADERS = {"X-API-Key": KEY}
-CARD = "4532015112830366"
-SALT = "test-salt"
-
-
-def payload(**overrides) -> dict:
-    body = {
-        "cc_num": CARD,
-        "trans_time": "2019-03-01T23:30:00",
-        "amount": 812.5,
-        "merchant": "Some Shop",
-        "category": "shopping_net",
-        "lat": 40.0,
-        "long": -75.0,
-        "merch_lat": 40.5,
-        "merch_long": -75.5,
-        "dob": "1980-05-05",
-    }
-    body.update(overrides)
-    return body
-
-
-def make_settings(
-    tmp_path: Path, database_url: str | None = None, api_keys: str = f"{KEY}, test-key-2"
-) -> Settings:
-    return Settings(
-        _env_file=None,  # never read the developer's real .env in tests
-        database_url=database_url or f"sqlite:///{(tmp_path / 'api.db').as_posix()}",
-        api_keys=api_keys,
-        card_hash_salt=SALT,
-        fallback_log_path=tmp_path / "fallback.jsonl",
-        log_level="WARNING",
-    )
-
-
-@pytest.fixture
-def bundle(fitted_tree_pipeline):
-    return make_bundle(fitted_tree_pipeline, "fraud-detector", "7", 0.4, 0.9)
-
-
-@pytest.fixture
-def settings(tmp_path) -> Settings:
-    s = make_settings(tmp_path)
-    Base.metadata.create_all(create_engine(s.database_url))  # Alembic's job in production
-    return s
-
-
-@pytest.fixture
-def client(settings, bundle):
-    app = create_app(settings, model_loader=lambda _: bundle)
-    with TestClient(app) as c:  # `with` runs the startup (lifespan) code
-        yield c
-
-
-def db_session(settings: Settings) -> Session:
-    return Session(create_engine(settings.database_url))
-
 
 # --- health ---------------------------------------------------------------------------
 

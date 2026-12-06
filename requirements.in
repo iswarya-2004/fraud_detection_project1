@@ -18,3 +18,7 @@ pydantic-settings
 sqlalchemy
 alembic
 psycopg[binary]
+# Phase 5: dashboard (talks to the API only)
+streamlit
+plotly
+httpx

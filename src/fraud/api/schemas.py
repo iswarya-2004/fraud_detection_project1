@@ -106,6 +106,12 @@ class Prediction(BaseModel):
     model_name: str
     model_version: str
     top_features: list[Reason]
+    base_value: float = Field(
+        description="Model's average output (log-odds): where the explanation starts"
+    )
+    log_odds: float = Field(
+        description="This transaction's model output (log-odds) = base_value + all contributions"
+    )
     history_available: bool = Field(
         description="False if card history could not be read (scored as a new card)"
     )
@@ -151,3 +157,73 @@ class ErrorDetail(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: ErrorDetail
+
+
+# --- Phase 5: read endpoints for the dashboard -----------------------------------------
+
+
+class PredictionRecord(BaseModel):
+    """A stored prediction with its transaction (never the card number) and its label."""
+
+    prediction_id: uuid.UUID
+    created_at: datetime
+    score: float
+    decision: Decision
+    model_version: str
+    top_features: list[Reason]
+    trans_time: datetime
+    amount: float
+    merchant: str
+    category: str
+    label: bool | None = Field(description="True = fraud, False = legit, None = not labelled")
+
+
+class PredictionList(BaseModel):
+    count: int
+    predictions: list[PredictionRecord]
+
+
+class DailyStats(BaseModel):
+    date: str
+    count: int
+    approve: int
+    review: int
+    block: int
+    p95_latency_ms: float | None
+
+
+class HistogramBin(BaseModel):
+    bin_start: float
+    bin_end: float
+    count: int
+
+
+class LatencyStats(BaseModel):
+    p50: float | None
+    p95: float | None
+    p99: float | None
+    target_p95: float
+
+
+class LabelStats(BaseModel):
+    labelled: int
+    confirmed_fraud: int
+    flagged_labelled: int
+    flagged_precision: float | None = Field(
+        description="Fraud share among LABELLED review/block predictions (biased sample)"
+    )
+
+
+class MonitoringSummary(BaseModel):
+    since: datetime
+    until: datetime
+    total: int
+    decisions: dict[str, int]
+    review_rate: float | None
+    block_rate: float | None
+    no_history_share: float | None = Field(description="Scored without card history")
+    latency_ms: LatencyStats
+    daily: list[DailyStats]
+    score_histogram: list[HistogramBin]
+    labels: LabelStats
+    drift: dict | None = Field(description="Weekly drift report (Phase 7); null until then")

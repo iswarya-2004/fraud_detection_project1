@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -145,10 +145,18 @@ def _readable(value: Any) -> Any:
     return round(value, 4) if isinstance(value, float) else value
 
 
-def score_and_explain(
-    bundle: ModelBundle, frame: pd.DataFrame, k: int = TOP_K_REASONS
-) -> tuple[np.ndarray, list[list[dict]]]:
+class Scored(NamedTuple):
+    scores: np.ndarray  # risk score per row, in [0, 1]
+    reasons: list[list[dict]]  # top-k {feature, value, contribution} per row
+    log_odds: np.ndarray  # the model's raw output per row (before the sigmoid)
+    base_value: float  # the model's average raw output: where every explanation starts
+
+
+def score_and_explain(bundle: ModelBundle, frame: pd.DataFrame, k: int = TOP_K_REASONS) -> Scored:
     """Fraud scores and the top-k SHAP reasons for each row of `frame`.
+
+    SHAP is additive: base_value + (sum of ALL feature contributions) = log_odds. That
+    is what lets a waterfall chart walk from the average to this transaction's score.
 
     The preprocessing runs ONCE; its output feeds both the model and the explainer
     (running the full pipeline and then preprocessing again for SHAP would double the
@@ -171,6 +179,8 @@ def score_and_explain(
     contributions = np.asarray(contributions)
     if contributions.ndim == 3:
         contributions = contributions[:, :, 1]
+    base_value = float(np.ravel(bundle.explainer.expected_value)[-1])  # fraud class
+    log_odds = base_value + contributions.sum(axis=1)
 
     names = list(X.columns)
     values = readable.reindex(columns=names).astype(object).to_numpy()
@@ -187,4 +197,4 @@ def score_and_explain(
                 for j in top
             ]
         )
-    return scores, reasons
+    return Scored(scores, reasons, log_odds, base_value)

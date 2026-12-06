@@ -26,6 +26,8 @@ Open <http://127.0.0.1:8000/docs> for interactive Swagger docs ("Authorize" → 
 | POST | `/v1/predict/batch` | yes | Score 1–1,000 transactions |
 | POST | `/v1/feedback/{prediction_id}` | yes | Record the true label (fraud / legit) later |
 | GET | `/v1/model` | yes | The serving model version and thresholds |
+| GET | `/v1/predictions` | yes | Stored predictions, highest score first; `?decision=review&unlabelled=true` = the review queue (Phase 5) |
+| GET | `/v1/monitoring/summary` | yes | Volume, decisions, score histogram, latency, labels for the last `days` (Phase 5) |
 
 ### Example: `POST /v1/predict` (a real response from the champion model)
 

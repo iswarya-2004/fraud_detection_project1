@@ -84,7 +84,7 @@ def _score(
     t_features = time.perf_counter()
     frame = add_history_features(request_frame(txns), recent, prior)
     t_model = time.perf_counter()
-    scores, reasons = score_and_explain(bundle, frame)
+    scored = score_and_explain(bundle, frame)
     end = time.perf_counter()
     latency_ms = round((end - start) * 1000, 2)
     # Per-stage timings in the log: when latency rises, this shows which stage to fix.
@@ -97,7 +97,8 @@ def _score(
     request_id = request_id_var.get() or ""
 
     predictions, records = [], []
-    for t_in, txn, score, top in zip(txns_in, txns, scores, reasons, strict=True):
+    rows = zip(txns_in, txns, scored.scores, scored.reasons, scored.log_odds, strict=True)
+    for t_in, txn, score, top, log_odds in rows:
         score = float(score)
         pred = Prediction(
             prediction_id=uuid.uuid4(),
@@ -109,6 +110,8 @@ def _score(
             model_name=bundle.name,
             model_version=bundle.version,
             top_features=top,
+            base_value=round(scored.base_value, 6),
+            log_odds=round(float(log_odds), 6),
             history_available=history_ok,
             latency_ms=latency_ms,
         )
