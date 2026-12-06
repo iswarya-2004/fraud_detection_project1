@@ -16,19 +16,25 @@ CATEGORIES = ["grocery_pos", "misc_net", "gas_transport", "shopping_net"]
 
 
 def make_processed_xy() -> tuple[pd.DataFrame, pd.Series]:
-    """~600 time-sorted processed rows with a learnable fraud signal (big + night)."""
+    """~600 time-sorted processed rows with a learnable fraud signal (big amounts)."""
     from fraud.data.clean import clean
     from fraud.features.velocity import add_velocity
 
-    rng = np.random.default_rng(0)
-    n = 600
+    df = add_velocity(clean(make_raw())).sort_values("trans_date_trans_time")
+    df = df.reset_index(drop=True)
+    return df.drop(columns="is_fraud"), df["is_fraud"]
+
+
+def make_raw(n: int = 600, n_cards: int = 29, seed: int = 0) -> pd.DataFrame:
+    """Raw Sparkov-shaped rows (timestamps as text, like the CSV files)."""
+    rng = np.random.default_rng(seed)
     times = pd.Timestamp("2019-01-01") + pd.to_timedelta(np.sort(rng.uniform(0, 60, n)), unit="D")
     is_fraud = (rng.random(n) < 0.12).astype("int64")
     amt = np.where(is_fraud == 1, rng.uniform(300, 1200, n), rng.uniform(1, 150, n)).round(2)
-    raw = pd.DataFrame(
+    return pd.DataFrame(
         {
             "trans_date_trans_time": times.strftime("%Y-%m-%d %H:%M:%S"),
-            "cc_num": rng.integers(1, 30, n),
+            "cc_num": rng.integers(1, n_cards + 1, n),
             "merchant": "fraud_M",
             "category": rng.choice(CATEGORIES, n),
             "amt": amt,
@@ -43,8 +49,6 @@ def make_processed_xy() -> tuple[pd.DataFrame, pd.Series]:
             "is_fraud": is_fraud,
         }
     )
-    df = add_velocity(clean(raw)).sort_values("trans_date_trans_time").reset_index(drop=True)
-    return df.drop(columns="is_fraud"), df["is_fraud"]
 
 
 @pytest.fixture

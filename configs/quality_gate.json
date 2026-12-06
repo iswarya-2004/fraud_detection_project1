@@ -1,0 +1,9 @@
+{
+  "card_share_pct": 25,
+  "tolerance": 0.01,
+  "reference": {
+    "pr_auc": 0.962306,
+    "recall_at_fpr_0.5pct": 0.979167,
+    "measured_on": "2026-12-06"
+  }
+}

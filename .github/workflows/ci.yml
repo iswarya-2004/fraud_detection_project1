@@ -1,0 +1,184 @@
+# Step 7.1 + 7.2: continuous integration. Runs on every pull request and every push to main.
+#
+#   lint          pre-commit hooks (Ruff lint + format, file hygiene, private-key check)
+#   test          all tests + 80% coverage minimum, integration tests on a REAL Postgres
+#   gate-and-e2e  model quality gate on real data, then build the images, start the whole
+#                 stack and run the end-to-end smoke test against it
+#
+# A pull request can only be trusted when all three are green (see docs/cicd.md).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same branch/PR cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.11"  # same as development and the Docker images (NFR-5)
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: pip install -c requirements-dev.txt pre-commit
+      # The same hooks that run on `git commit` locally, now on every file, on a clean machine.
+      - run: pre-commit run --all-files --show-diff-on-failure
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      # A throwaway PostgreSQL 16 just for this job (same major version as docker-compose).
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fraud
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: fraud_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fraud -d fraud_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install pinned dependencies (Linux)
+        # requirements*.txt were compiled on Windows: drop the Windows-only packages and use
+        # CPU-only XGBoost (same rules as docker/api.Dockerfile).
+        run: |
+          sed -e '/^pywin32==/d' -e 's/^xgboost==/xgboost-cpu==/' requirements.txt > /tmp/req.txt
+          sed -e '/^pywinpty==/d' requirements-dev.txt > /tmp/req-dev.txt
+          pip install -r /tmp/req.txt -r /tmp/req-dev.txt
+          pip install --no-deps -e .
+      - name: Tests (unit + API + Postgres integration) with coverage
+        env:
+          # Enables the tests marked `postgres` (skipped when this is not set).
+          TEST_DATABASE_URL: postgresql+psycopg://fraud:ci-only-password@127.0.0.1:5432/fraud_test
+        run: pytest --cov --cov-report=term --cov-fail-under=80
+
+  gate-and-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: lint
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install pinned runtime dependencies (Linux)
+        run: |
+          sed -e '/^pywin32==/d' -e 's/^xgboost==/xgboost-cpu==/' requirements.txt > /tmp/req.txt
+          pip install -r /tmp/req.txt
+          pip install --no-deps -e .
+
+      # --- Real data, downloaded once and then cached (never committed to Git) ----------
+      - name: Restore dataset cache
+        id: data
+        uses: actions/cache@v6
+        with:
+          path: data/raw
+          # The key names the expected SHA-256 prefixes: new data = new key.
+          key: sparkov-raw-fd713920-12d553ab
+      - name: Download dataset (cache miss only)
+        if: steps.data.outputs.cache-hit != 'true'
+        env:
+          # Optional. The dataset downloaded without credentials when this was written;
+          # if Kaggle starts requiring them, add these two repository secrets.
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          auth=()
+          if [ -n "$KAGGLE_KEY" ]; then auth=(-u "$KAGGLE_USERNAME:$KAGGLE_KEY"); fi
+          curl -fsSL --retry 3 "${auth[@]}" -o /tmp/sparkov.zip \
+            https://www.kaggle.com/api/v1/datasets/download/kartik2112/fraud-detection
+          mkdir -p data/raw
+          unzip -o -q /tmp/sparkov.zip fraudTrain.csv fraudTest.csv -d data/raw
+          rm /tmp/sparkov.zip
+      # (The gate verifies the SHA-256 of both files before using them.)
+
+      # --- Secrets for the throwaway stack: random per run, never stored ---------------
+      - name: Create .env for the stack
+        run: |
+          gen() { python -c "import secrets; print(secrets.token_urlsafe(24))"; }
+          pw=$(gen); key=$(gen); dash=$(gen); salt=$(gen)
+          for s in "$pw" "$key" "$dash" "$salt"; do echo "::add-mask::$s"; done
+          {
+            echo "POSTGRES_PASSWORD=$pw"
+            echo "API_KEYS=$key,$dash"
+            echo "DASHBOARD_API_KEY=$dash"
+            echo "CARD_HASH_SALT=$salt"
+          } | tee .env >> "$GITHUB_ENV"
+
+      # --- Build the three images (layers cached between runs, shared with CD) ---------
+      - uses: docker/setup-buildx-action@v4
+      - name: Build images
+        uses: docker/bake-action@v7
+        with:
+          source: .
+          files: docker-compose.yml
+          targets: api,dashboard,mlflow
+          load: true
+          set: |
+            api.cache-from=type=gha,scope=api
+            api.cache-to=type=gha,scope=api,mode=max
+            dashboard.cache-from=type=gha,scope=dashboard
+            dashboard.cache-to=type=gha,scope=dashboard,mode=max
+            mlflow.cache-from=type=gha,scope=mlflow
+            mlflow.cache-to=type=gha,scope=mlflow,mode=max
+
+      - name: Start database and model registry
+        run: docker compose up -d --wait db mlflow
+
+      # --- 7.2 Model quality gate -------------------------------------------------------
+      # Retrains the champion recipe on a fixed sample of the real data and fails the build
+      # if validation PR-AUC fell below the reference in configs/quality_gate.json.
+      # The model it trains is registered in the THROWAWAY registry of this stack, so the
+      # smoke test below runs a real model. Nothing here touches any real registry.
+      - name: Model quality gate
+        run: >
+          python -m fraud.training.quality_gate
+          --register-uri http://127.0.0.1:5000
+          --report gate-metrics.json
+
+      # --- 6.3 End-to-end smoke test on the containers built from this commit ----------
+      - name: Start API and dashboard
+        run: docker compose up -d --wait
+      - name: Smoke test
+        run: python scripts/smoke_test.py --wait 120
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quality-gate-metrics
+          path: gate-metrics.json
+          if-no-files-found: ignore

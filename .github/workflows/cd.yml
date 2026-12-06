@@ -1,0 +1,78 @@
+# Step 7.3: continuous delivery. After CI passes on main, build the three images and push
+# them to GitHub Container Registry (GHCR), tagged with the Git commit SHA and "latest".
+#
+#   ghcr.io/<owner>/fraud-detection/api:<git sha>
+#   ghcr.io/<owner>/fraud-detection/dashboard:<git sha>
+#   ghcr.io/<owner>/fraud-detection/mlflow:<git sha>
+#
+# The SHA tag is immutable: it always means exactly that commit. "latest" moves. Phase 8
+# deploys by SHA (IMAGE_TAG in docker-compose.yml), so a rollback = redeploy an older SHA.
+# Deploying to a server is Phase 8; this workflow only builds and publishes.
+name: CD
+
+on:
+  # Only after the CI workflow finished on main, so images come from green commits only.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:  # manual re-run from the Actions tab (builds the current main)
+
+concurrency:
+  group: cd-main
+  cancel-in-progress: false  # never interrupt a half-finished push
+
+permissions:
+  contents: read
+  packages: write  # push to GHCR with the built-in GITHUB_TOKEN; no personal token needed
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: true
+      matrix:
+        image: [api, dashboard, mlflow]
+    env:
+      # The commit CI actually tested (for workflow_run, NOT the newest commit on main).
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+      - name: Image name (GHCR needs lowercase)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/fraud-detection/${{ matrix.image }}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/${{ matrix.image }}.Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.SHA }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.SHA }}
+            org.opencontainers.image.title=fraud-detection-${{ matrix.image }}
+          # Same cache scopes as CI: layers CI already built are reused, not rebuilt.
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+      - name: Summary
+        run: |
+          {
+            echo "### Published \`${{ matrix.image }}\`"
+            echo '```'
+            echo "docker pull $IMAGE:$SHA"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
