@@ -328,7 +328,9 @@ pluggy==1.7.0
 pre-commit==4.7.0
     # via -r requirements-dev.in
 prometheus-client==0.26.0
-    # via jupyter-server
+    # via
+    #   -c requirements.txt
+    #   jupyter-server
 prompt-toolkit==3.0.53
     # via
     #   ipython

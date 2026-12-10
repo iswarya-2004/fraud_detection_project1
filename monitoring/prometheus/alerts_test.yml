@@ -1,0 +1,193 @@
+# Unit tests for alerts.yml, run in CI:
+#   docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus" --entrypoint promtool \
+#     prom/prometheus:v3.16.0 test rules /etc/prometheus/alerts_test.yml
+# Each test feeds made-up time series and checks exactly which alerts fire (and which not).
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+
+tests:
+  - name: API down for 2 minutes pages; 1 minute does not
+    interval: 1m
+    input_series:
+      - series: 'up{job="api", instance="api:8000"}'
+        values: '1 1 0 0 0 0 0'
+    alert_rule_test:
+      - {eval_time: 3m, alertname: FraudApiDown, exp_alerts: []}
+      - eval_time: 5m
+        alertname: FraudApiDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: api, instance: "api:8000"}
+            exp_annotations:
+              summary: "Prometheus cannot scrape the API for 2 minutes"
+              runbook: "docs/runbook.md#fraudapidown"
+      - {eval_time: 5m, alertname: FraudMonitoringReportMissing, exp_alerts: []}
+
+  - name: model not loaded
+    interval: 1m
+    input_series:
+      - series: 'fraud_model_loaded{job="api", instance="api:8000"}'
+        values: '1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: FraudModelNotLoaded
+        exp_alerts:
+          - exp_labels: {severity: critical, job: api, instance: "api:8000"}
+            exp_annotations:
+              summary: "The API runs without a model: /health/ready fails, every score request gets 503"
+              runbook: "docs/runbook.md#fraudmodelnotloaded"
+
+  - name: 5xx share above 1% on /v1 routes; health-check 503s do not count
+    interval: 1m
+    input_series:
+      - series: 'fraud_http_request_duration_seconds_count{route="/v1/predict", method="POST", status="200"}'
+        values: '0+100x20'
+      - series: 'fraud_http_request_duration_seconds_count{route="/v1/predict", method="POST", status="500"}'
+        values: '0+5x20'
+      - series: 'fraud_http_request_duration_seconds_count{route="/health/ready", method="GET", status="503"}'
+        values: '0+1000x20'
+    alert_rule_test:
+      - {eval_time: 4m, alertname: FraudApiErrorRate, exp_alerts: []}
+      - eval_time: 12m
+        alertname: FraudApiErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "4.762% of API requests fail with 5xx (limit 1%)"
+              runbook: "docs/runbook.md#fraudapierrorrate"
+
+  - name: p95 latency above 100 ms for 10 minutes, with real traffic
+    interval: 1m
+    input_series:
+      # 10 requests per minute: 5 under 100 ms, 7 under 125 ms, all under 150 ms.
+      - series: 'fraud_http_request_duration_seconds_bucket{route="/v1/predict", method="POST", status="200", le="0.1"}'
+        values: '0+5x30'
+      - series: 'fraud_http_request_duration_seconds_bucket{route="/v1/predict", method="POST", status="200", le="0.125"}'
+        values: '0+7x30'
+      - series: 'fraud_http_request_duration_seconds_bucket{route="/v1/predict", method="POST", status="200", le="0.15"}'
+        values: '0+10x30'
+      - series: 'fraud_http_request_duration_seconds_bucket{route="/v1/predict", method="POST", status="200", le="+Inf"}'
+        values: '0+10x30'
+      - series: 'fraud_http_request_duration_seconds_count{route="/v1/predict", method="POST", status="200"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - {eval_time: 8m, alertname: FraudPredictLatencyHigh, exp_alerts: []}
+      - eval_time: 20m
+        alertname: FraudPredictLatencyHigh
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "p95 latency of /v1/predict is 145.8ms (target 100 ms)"
+              runbook: "docs/runbook.md#fraudpredictlatencyhigh"
+
+  - name: slow but almost no traffic does not alert
+    interval: 1m
+    input_series:
+      # 1 request per minute (0.017/s, below the 0.05/s minimum), all slow.
+      - series: 'fraud_http_request_duration_seconds_bucket{route="/v1/predict", method="POST", status="200", le="0.1"}'
+        values: '0x30'
+      - series: 'fraud_http_request_duration_seconds_bucket{route="/v1/predict", method="POST", status="200", le="+Inf"}'
+        values: '0+1x30'
+      - series: 'fraud_http_request_duration_seconds_count{route="/v1/predict", method="POST", status="200"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - {eval_time: 25m, alertname: FraudPredictLatencyHigh, exp_alerts: []}
+
+  - name: degraded scoring and storage failures
+    interval: 1m
+    input_series:
+      - series: 'fraud_history_unavailable_total{job="api"}'
+        values: '0+3x20'
+      - series: 'fraud_persist_failures_total{job="api"}'
+        values: '0 0 0 4 4 4 4'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: FraudScoringWithoutHistory
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Transactions are being scored without card history (degraded scores)"
+              runbook: "docs/runbook.md#fraudscoringwithouthistory"
+      - eval_time: 5m
+        alertname: FraudPredictionsNotStored
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "4 predictions went to the fallback file instead of the database"
+              runbook: "docs/runbook.md#fraudpredictionsnotstored"
+
+  - name: batch report thresholds (drift, flag rate, recall)
+    interval: 1m
+    input_series:
+      - series: 'fraud_drift_share_drifted{job="api"}'
+        values: '0.3333x5'
+      - series: 'fraud_flag_rate_ratio_previous{job="api"}'
+        values: '2.5x5'
+      - series: 'fraud_performance_recall{job="api"}'
+        values: '0.65x5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FraudDataDrift
+        exp_alerts:
+          - exp_labels: {severity: warning, job: api}
+            exp_annotations:
+              summary: "33.33% of model features drifted (limit 30%)"
+              runbook: "docs/runbook.md#frauddatadrift"
+      - eval_time: 1m
+        alertname: FraudFlagRateDoubled
+        exp_alerts:
+          - exp_labels: {severity: warning, job: api}
+            exp_annotations:
+              summary: "Share of flagged transactions is 2.5x the previous window"
+              runbook: "docs/runbook.md#fraudflagratedoubled"
+      - eval_time: 1m
+        alertname: FraudRecallLow
+        exp_alerts:
+          - exp_labels: {severity: critical, job: api}
+            exp_annotations:
+              summary: "Recall of the latest mature week is 65% (limit 70%)"
+              runbook: "docs/runbook.md#fraudrecalllow"
+
+  - name: healthy batch numbers do not alert
+    interval: 1m
+    input_series:
+      - series: 'fraud_drift_share_drifted{job="api"}'
+        values: '0.2222x5'
+      - series: 'fraud_flag_rate_ratio_previous{job="api"}'
+        values: '1.3x5'
+      - series: 'fraud_performance_recall{job="api"}'
+        values: '0.95x5'
+    alert_rule_test:
+      - {eval_time: 2m, alertname: FraudDataDrift, exp_alerts: []}
+      - {eval_time: 2m, alertname: FraudFlagRateDoubled, exp_alerts: []}
+      - {eval_time: 2m, alertname: FraudRecallLow, exp_alerts: []}
+
+  - name: a report older than 8 days is stale
+    interval: 1d
+    input_series:
+      - series: 'fraud_monitoring_report_timestamp_seconds{job="api", kind="drift"}'
+        values: '0x10'
+    alert_rule_test:
+      - {eval_time: 7d, alertname: FraudMonitoringReportStale, exp_alerts: []}
+      - eval_time: 9d
+        alertname: FraudMonitoringReportStale
+        exp_alerts:
+          - exp_labels: {severity: warning, job: api, kind: drift}
+            exp_annotations:
+              summary: "No new drift report for more than 8 days"
+              runbook: "docs/runbook.md#fraudmonitoringreportmissing"
+
+  - name: no drift report at all for an hour while the API is up
+    interval: 1m
+    input_series:
+      - series: 'up{job="api", instance="api:8000"}'
+        values: '1x90'
+    alert_rule_test:
+      - {eval_time: 30m, alertname: FraudMonitoringReportMissing, exp_alerts: []}
+      - eval_time: 70m
+        alertname: FraudMonitoringReportMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, kind: drift, job: api, instance: "api:8000"}
+            exp_annotations:
+              summary: "No drift report exists: the weekly monitoring jobs have never run"
+              runbook: "docs/runbook.md#fraudmonitoringreportmissing"

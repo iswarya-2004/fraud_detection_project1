@@ -18,9 +18,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from fraud.api import metrics
 from fraud.api.errors import install_exception_handlers
 from fraud.api.observability import RequestContextMiddleware, configure_logging
-from fraud.api.routers import feedback, health, predict, reports
+from fraud.api.routers import feedback, health, monitoring, predict, reports
 from fraud.api.schemas import ErrorResponse
 from fraud.db.session import make_engine, make_session_factory
 from fraud.serving.model import ModelBundle, load_champion
@@ -41,6 +42,7 @@ def create_app(
         configure_logging(settings.log_level)
         engine = make_engine(settings.database_url, settings.db_statement_timeout_ms)
         app.state.session_factory = make_session_factory(engine)
+        app.state.report_collector = metrics.ReportCollector(app.state.session_factory)
         # Load the model ONCE at startup, not per request. If loading fails the
         # process stays alive but /health/ready reports not ready, so no traffic
         # is routed here until the problem is fixed.
@@ -49,6 +51,7 @@ def create_app(
         except Exception:
             logger.exception("model_load_failed")
             app.state.bundle = None
+        metrics.set_model(app.state.bundle.version if app.state.bundle else None)
         yield
         engine.dispose()
 
@@ -74,4 +77,5 @@ def create_app(
     app.include_router(predict.router, prefix="/v1")
     app.include_router(feedback.router, prefix="/v1")
     app.include_router(reports.router, prefix="/v1")
+    app.include_router(monitoring.router)
     return app

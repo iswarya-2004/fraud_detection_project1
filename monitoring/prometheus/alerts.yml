@@ -1,0 +1,119 @@
+# Step 9.4: alert rules. Each alert names a runbook section (docs/runbook.md) that says
+# what it means and what to do. Unit-tested with promtool (alerts_test.yml, run in CI).
+#
+# severity:
+#   critical = customers are affected now, act immediately (would page someone)
+#   warning  = needs a look within a working day (would open a ticket)
+#
+# Where alerts go: nowhere yet. They are visible at http://127.0.0.1:9090/alerts and
+# in Grafana; sending them (Alertmanager -> e-mail/Slack) is a documented next step.
+groups:
+  - name: fraud-api
+    rules:
+      - alert: FraudApiDown
+        expr: up{job="api"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Prometheus cannot scrape the API for 2 minutes"
+          runbook: "docs/runbook.md#fraudapidown"
+
+      - alert: FraudModelNotLoaded
+        expr: fraud_model_loaded == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "The API runs without a model: /health/ready fails, every score request gets 503"
+          runbook: "docs/runbook.md#fraudmodelnotloaded"
+
+      - alert: FraudApiErrorRate
+        # Share of /v1 requests answered with 5xx. Health checks are excluded: a 503
+        # from /health/ready is that endpoint doing its job.
+        expr: |
+          sum(rate(fraud_http_request_duration_seconds_count{route=~"/v1/.*", status=~"5.."}[5m]))
+            / sum(rate(fraud_http_request_duration_seconds_count{route=~"/v1/.*"}[5m]))
+            > 0.01
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of API requests fail with 5xx (limit 1%)"
+          runbook: "docs/runbook.md#fraudapierrorrate"
+
+      - alert: FraudPredictLatencyHigh
+        # NFR-1: p95 under 100 ms for one prediction. Only judged with real traffic
+        # (>= 0.05 requests/s), so a handful of requests cannot trigger it.
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(fraud_http_request_duration_seconds_bucket{route="/v1/predict"}[5m])))
+            > 0.1
+          and on()
+          sum(rate(fraud_http_request_duration_seconds_count{route="/v1/predict"}[5m])) >= 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "p95 latency of /v1/predict is {{ $value | humanizeDuration }} (target 100 ms)"
+          runbook: "docs/runbook.md#fraudpredictlatencyhigh"
+
+      - alert: FraudScoringWithoutHistory
+        # The card-history query failed, so transactions are scored as brand-new cards:
+        # the API still answers, but the velocity features are missing (worse scores).
+        expr: sum(rate(fraud_history_unavailable_total[5m])) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Transactions are being scored without card history (degraded scores)"
+          runbook: "docs/runbook.md#fraudscoringwithouthistory"
+
+      - alert: FraudPredictionsNotStored
+        expr: sum(increase(fraud_persist_failures_total[10m])) > 0
+        labels: {severity: warning}
+        annotations:
+          # increase() extrapolates (4114.4...), hence the rounding.
+          summary: "{{ $value | printf \"%.0f\" }} predictions went to the fallback file instead of the database"
+          runbook: "docs/runbook.md#fraudpredictionsnotstored"
+
+  - name: fraud-model
+    rules:
+      - alert: FraudDataDrift
+        # The project guide's rule. The backtest (docs/monitoring.md) showed it fires on
+        # seasonal changes in card activity that did NOT hurt the model: a warning to
+        # investigate, never a page and never an automatic retrain.
+        expr: fraud_drift_share_drifted > 0.3
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of model features drifted (limit 30%)"
+          runbook: "docs/runbook.md#frauddatadrift"
+
+      - alert: FraudFlagRateDoubled
+        expr: fraud_flag_rate_ratio_previous >= 2
+        labels: {severity: warning}
+        annotations:
+          summary: "Share of flagged transactions is {{ $value }}x the previous window"
+          runbook: "docs/runbook.md#fraudflagratedoubled"
+
+      - alert: FraudRecallLow
+        # Measured on mature, labelled weeks with enough frauds (fraud.monitoring.performance).
+        expr: fraud_performance_recall < 0.7
+        labels: {severity: critical}
+        annotations:
+          summary: "Recall of the latest mature week is {{ $value | humanizePercentage }} (limit 70%)"
+          runbook: "docs/runbook.md#fraudrecalllow"
+
+      - alert: FraudMonitoringReportStale
+        # The jobs run weekly; 8 days without a new report means the schedule broke.
+        expr: time() - fraud_monitoring_report_timestamp_seconds > 8 * 86400
+        labels: {severity: warning}
+        annotations:
+          summary: "No new {{ $labels.kind }} report for more than 8 days"
+          runbook: "docs/runbook.md#fraudmonitoringreportmissing"
+
+      - alert: FraudMonitoringReportMissing
+        # No report of this kind at all (never run, or the table was emptied).
+        expr: |
+          up{job="api"} == 1
+          unless on() count(fraud_monitoring_report_timestamp_seconds{kind="drift"})
+        for: 1h
+        labels: {severity: warning, kind: drift}
+        annotations:
+          summary: "No drift report exists: the weekly monitoring jobs have never run"
+          runbook: "docs/runbook.md#fraudmonitoringreportmissing"

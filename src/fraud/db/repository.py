@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pandas as pd
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from fraud.db.models import Feedback, Prediction, Transaction
+from fraud.db.models import Feedback, MonitoringReport, Prediction, Transaction
 
 HISTORY_COLUMNS = ["cc_num_hash", "trans_time", "amount", "id"]
 PRIOR_COLUMNS = ["cc_num_hash", "prior_count", "prior_sum", "prior_last_time"]
@@ -144,3 +144,98 @@ def monitoring_rows(session: Session, since: datetime) -> pd.DataFrame:
         .where(Prediction.created_at >= since)
     )
     return pd.DataFrame(session.execute(stmt).all(), columns=MONITORING_COLUMNS)
+
+
+# --- Phase 9: monitoring jobs ----------------------------------------------------------
+
+DRIFT_COLUMNS = ["trans_time", "model_version", "score", "decision", "features"]
+
+
+def drift_rows(session: Session, since: datetime, until: datetime) -> pd.DataFrame:
+    """Predictions whose TRANSACTION time is in [since, until), with stored features.
+
+    Windows use the transaction's own time (event time), not when it was scored, so
+    replayed or late-arriving traffic lands in the week it belongs to. Rows scored before
+    Phase 9 have no stored features and are skipped.
+    """
+    stmt = (
+        select(
+            Transaction.trans_time,
+            Prediction.model_version,
+            Prediction.score,
+            Prediction.decision,
+            Prediction.features,
+        )
+        .join(Transaction, Prediction.transaction_id == Transaction.id)
+        .where(
+            Transaction.trans_time >= since,
+            Transaction.trans_time < until,
+            Prediction.features.is_not(None),
+        )
+    )
+    return pd.DataFrame(session.execute(stmt).all(), columns=DRIFT_COLUMNS)
+
+
+def flag_counts(session: Session, since: datetime, until: datetime) -> tuple[int, int]:
+    """(scored, flagged = review + block) for transactions in [since, until)."""
+    flagged = func.count().filter(Prediction.decision.in_(["review", "block"]))
+    stmt = (
+        select(func.count(), flagged)
+        .select_from(Prediction)
+        .join(Transaction, Prediction.transaction_id == Transaction.id)
+        .where(Transaction.trans_time >= since, Transaction.trans_time < until)
+    )
+    total, n_flagged = session.execute(stmt).one()
+    return int(total), int(n_flagged)
+
+
+PERFORMANCE_COLUMNS = ["trans_time", "score", "decision", "is_fraud", "source"]
+
+
+def performance_rows(session: Session, since: datetime, until: datetime) -> pd.DataFrame:
+    """Every prediction with transaction time in [since, until) and its label (if any)."""
+    stmt = (
+        select(
+            Transaction.trans_time,
+            Prediction.score,
+            Prediction.decision,
+            Feedback.is_fraud,
+            Feedback.source,
+        )
+        .join(Transaction, Prediction.transaction_id == Transaction.id)
+        .outerjoin(Feedback, Feedback.prediction_id == Prediction.id)
+        .where(Transaction.trans_time >= since, Transaction.trans_time < until)
+    )
+    return pd.DataFrame(session.execute(stmt).all(), columns=PERFORMANCE_COLUMNS)
+
+
+def save_report(session: Session, report: MonitoringReport) -> MonitoringReport:
+    session.add(report)
+    session.commit()
+    session.refresh(report)
+    return report
+
+
+def latest_report(session: Session, kind: str) -> MonitoringReport | None:
+    stmt = (
+        select(MonitoringReport)
+        .where(MonitoringReport.kind == kind)
+        .order_by(MonitoringReport.created_at.desc(), MonitoringReport.id.desc())
+        .limit(1)
+    )
+    return session.execute(stmt).scalar_one_or_none()
+
+
+def report_to_dict(report: MonitoringReport) -> dict:
+    created = report.created_at
+    if created.tzinfo is None:  # SQLite (unit tests) drops the time zone; stored as UTC
+        created = created.replace(tzinfo=UTC)
+    return {
+        "kind": report.kind,
+        "created_at": created,
+        "window_start": report.window_start,
+        "window_end": report.window_end,
+        "model_version": report.model_version,
+        "status": report.status,
+        "summary": report.summary,
+    }

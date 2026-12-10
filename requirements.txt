@@ -238,6 +238,8 @@ plotly==7.2.0
     # via -r requirements.in
 prettytable==3.19.0
     # via skops
+prometheus-client==0.26.0
+    # via -r requirements.in
 propcache==0.5.4
     # via
     #   aiohttp

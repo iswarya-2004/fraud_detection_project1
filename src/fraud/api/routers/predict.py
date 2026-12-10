@@ -23,6 +23,7 @@ import pandas as pd
 from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.orm import Session, sessionmaker
 
+from fraud.api import metrics
 from fraud.api.deps import BundleDep, SessionFactoryDep, SettingsDep, require_api_key
 from fraud.api.observability import request_id_var
 from fraud.api.persistence import persist_scored
@@ -95,10 +96,16 @@ def _score(
         "model_and_shap": round((end - t_model) * 1000, 2),
     }
     request_id = request_id_var.get() or ""
+    for stage, ms in stages_ms.items():
+        metrics.STAGE_DURATION.labels(stage).observe(ms / 1000)
+    if not history_ok:
+        metrics.HISTORY_UNAVAILABLE.inc(len(txns))
 
     predictions, records = [], []
-    rows = zip(txns_in, txns, scored.scores, scored.reasons, scored.log_odds, strict=True)
-    for t_in, txn, score, top, log_odds in rows:
+    rows = zip(
+        txns_in, txns, scored.scores, scored.reasons, scored.log_odds, scored.features, strict=True
+    )
+    for t_in, txn, score, top, log_odds, features in rows:
         score = float(score)
         pred = Prediction(
             prediction_id=uuid.uuid4(),
@@ -116,6 +123,8 @@ def _score(
             latency_ms=latency_ms,
         )
         predictions.append(pred)
+        metrics.PREDICTIONS.labels(pred.decision, bundle.version).inc()
+        metrics.SCORE.observe(score)
         records.append(
             (
                 models.Transaction(
@@ -139,6 +148,7 @@ def _score(
                     history_available=history_ok,
                     latency_ms=latency_ms,
                     request_id=request_id,
+                    features=features,
                 ),
             )
         )

@@ -5,8 +5,8 @@
 #   chosen by Git SHA (IMAGE_TAG, set by deploy.sh). Same image as CI tested.
 # - Caddy is the ONLY service reachable from the internet (ports 80/443, automatic HTTPS).
 #   API, dashboard, Postgres and MLflow publish no public ports at all.
-# - MLflow is published on the server's loopback (127.0.0.1) only, so a model can be
-#   published through an SSH tunnel; nothing outside the server can reach it.
+# - MLflow, Prometheus and Grafana are published on the server's loopback (127.0.0.1)
+#   only: reach them through an SSH tunnel; nothing outside the server can.
 # - Memory limits, log rotation, restart policies.
 #
 # IMPORTANT: Docker-published ports bypass the ufw firewall (Docker writes its own iptables
@@ -99,9 +99,49 @@ services:
     mem_limit: 512m
     logging: *logging
 
+  # --- Phase 9: monitoring (config files copied to ./monitoring by deploy.yml) ---
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "127.0.0.1:9090:9090"  # SSH tunnel only
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - promdata:/prometheus
+    mem_limit: 384m
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/fraud-overview.json
+    ports:
+      - "127.0.0.1:3000:3000"  # SSH tunnel only
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    mem_limit: 256m
+    logging: *logging
+
 volumes:
   pgdata:
   mlflowdata:
   apilogs:
   caddy_data:
   caddy_config:
+  promdata:
+  grafanadata:

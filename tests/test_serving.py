@@ -174,7 +174,7 @@ def test_score_and_explain_matches_the_pipeline(fitted_tree_pipeline, processed_
     sample = X.drop(columns=["gender", "city_pop"]).head(25)  # serving cannot supply these
     bundle = make_bundle(fitted_tree_pipeline, "m", "1", 0.4, 0.9)
 
-    scores, reasons, _, _ = score_and_explain(bundle, sample)
+    scores, reasons, _, _, features = score_and_explain(bundle, sample)
 
     expected = fitted_tree_pipeline.predict_proba(X.head(25))[:, 1]
     np.testing.assert_allclose(scores, expected)
@@ -184,6 +184,11 @@ def test_score_and_explain_matches_the_pipeline(fitted_tree_pipeline, processed_
     by_feature = {r["feature"]: r["value"] for rs in reasons for r in rs}
     if "category" in by_feature:  # shown as text, not as the encoder's number
         assert isinstance(by_feature["category"], str)
+    # Phase 9: every feature the model uses, as served, for the drift job.
+    assert len(features) == 25
+    assert list(features[0]) == bundle.feature_columns
+    assert features[0]["amt"] == pytest.approx(sample["amt"].iloc[0], abs=1e-4)
+    assert isinstance(features[0]["category"], str)
 
 
 def test_reasons_are_fraud_class_contributions(fitted_tree_pipeline, processed_xy) -> None:

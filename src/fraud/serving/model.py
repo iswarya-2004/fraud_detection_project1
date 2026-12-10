@@ -35,20 +35,28 @@ class ModelContractError(RuntimeError):
     """The loaded model needs inputs the serving code cannot provide."""
 
 
+def model_features(pipeline) -> list[str]:
+    """The features the model really uses: the ColumnTransformer's allow-list.
+
+    Phase 9 monitors exactly these for drift (a feature the model ignores cannot hurt it).
+    """
+    preprocessors = [s for _, s in pipeline.steps if isinstance(s, ColumnTransformer)]
+    if len(preprocessors) != 1:
+        raise ModelContractError("Expected exactly one ColumnTransformer in the pipeline")
+    used: list[str] = []
+    for name, _, columns in preprocessors[0].transformers_:
+        if name != "remainder":
+            used.extend(c for c in columns if c not in used)
+    return used
+
+
 def required_columns(pipeline) -> set[str]:
     """Input columns the pipeline really reads.
 
     = columns the FeatureBuilder needs + columns on the ColumnTransformer allow-list,
     minus the ones the FeatureBuilder creates itself.
     """
-    preprocessors = [s for _, s in pipeline.steps if isinstance(s, ColumnTransformer)]
-    if len(preprocessors) != 1:
-        raise ModelContractError("Expected exactly one ColumnTransformer in the pipeline")
-    used: set[str] = set()
-    for name, _, columns in preprocessors[0].transformers_:
-        if name != "remainder":
-            used.update(columns)
-    return (used - set(ROW_FEATURES)) | set(INPUT_COLUMNS)
+    return (set(model_features(pipeline)) - set(ROW_FEATURES)) | set(INPUT_COLUMNS)
 
 
 @dataclass(frozen=True)
@@ -62,6 +70,7 @@ class ModelBundle:
     block_threshold: float
     explainer: shap.TreeExplainer = field(repr=False)
     input_columns: list[str] = field(repr=False)
+    feature_columns: list[str] = field(repr=False, default_factory=list)  # model_features()
 
     def decide(self, score: float) -> str:
         if score >= self.block_threshold:
@@ -101,6 +110,7 @@ def make_bundle(
         block_threshold=float(block_threshold),
         explainer=shap.TreeExplainer(pipeline.steps[-1][1]),
         input_columns=list(pipeline.steps[0][1].feature_names_in_),
+        feature_columns=model_features(pipeline),
     )
 
 
@@ -150,6 +160,7 @@ class Scored(NamedTuple):
     reasons: list[list[dict]]  # top-k {feature, value, contribution} per row
     log_odds: np.ndarray  # the model's raw output per row (before the sigmoid)
     base_value: float  # the model's average raw output: where every explanation starts
+    features: list[dict]  # the model's feature values per row (stored for drift checks)
 
 
 def score_and_explain(bundle: ModelBundle, frame: pd.DataFrame, k: int = TOP_K_REASONS) -> Scored:
@@ -197,4 +208,8 @@ def score_and_explain(bundle: ModelBundle, frame: pd.DataFrame, k: int = TOP_K_R
                 for j in top
             ]
         )
-    return Scored(scores, reasons, log_odds, base_value)
+    features = [
+        {name: _readable(v) for name, v in zip(bundle.feature_columns, row, strict=True)}
+        for row in readable.reindex(columns=bundle.feature_columns).astype(object).to_numpy()
+    ]
+    return Scored(scores, reasons, log_odds, base_value, features)

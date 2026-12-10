@@ -226,4 +226,18 @@ class MonitoringSummary(BaseModel):
     daily: list[DailyStats]
     score_histogram: list[HistogramBin]
     labels: LabelStats
-    drift: dict | None = Field(description="Weekly drift report (Phase 7); null until then")
+    drift: dict | None = Field(
+        description="Key numbers of the latest drift report (Phase 9); null if none yet"
+    )
+
+
+class MonitoringReportOut(BaseModel):
+    """The latest result of a batch monitoring job (drift or performance)."""
+
+    kind: Literal["drift", "performance"]
+    created_at: datetime
+    window_start: datetime
+    window_end: datetime
+    model_version: str | None
+    status: Literal["ok", "alert", "insufficient_data"]
+    summary: dict

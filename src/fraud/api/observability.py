@@ -19,6 +19,8 @@ from datetime import UTC, datetime
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from fraud.api import metrics
+
 REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
@@ -69,7 +71,7 @@ def configure_logging(level: str = "INFO") -> None:
 
 
 class RequestContextMiddleware:
-    """Assign a request ID, time the request, write one access-log line.
+    """Assign a request ID, time the request, write one access-log line, record metrics.
 
     Also the last line of defence: an unexpected exception becomes a JSON 500 with the
     request ID, and the stack trace goes to the log, never to the client.
@@ -111,13 +113,17 @@ class RequestContextMiddleware:
             response = error_response(500, "internal_error", "Internal server error")
             await response(scope, receive, send_with_id)
         finally:
-            logger.info(
-                "request",
-                extra={
-                    "method": scope["method"],
-                    "path": scope["path"],
-                    "status": status,
-                    "duration_ms": round((time.perf_counter() - start) * 1000, 2),
-                },
-            )
+            seconds = time.perf_counter() - start
+            metrics.observe_request(scope["method"], metrics.route_label(scope), status, seconds)
+            # Prometheus scrapes /metrics every 15 s: logging each scrape is pure noise.
+            if scope["path"] != "/metrics":
+                logger.info(
+                    "request",
+                    extra={
+                        "method": scope["method"],
+                        "path": scope["path"],
+                        "status": status,
+                        "duration_ms": round(seconds * 1000, 2),
+                    },
+                )
             request_id_var.reset(token)

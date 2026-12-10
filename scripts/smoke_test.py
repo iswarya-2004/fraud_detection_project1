@@ -2,6 +2,7 @@
 
     python scripts/smoke_test.py                  # uses API_URL / API key from .env
     python scripts/smoke_test.py --no-docker      # skip the in-container dashboard check
+    python scripts/smoke_test.py --prometheus-url http://127.0.0.1:9090   # + Phase 9 check
 
 The guide's flow: stack up -> dashboard loads -> predict -> feedback -> DB row has a label.
 Each step prints PASS/FAIL; the exit code is non-zero if any step fails, so the same
@@ -74,6 +75,29 @@ def feedback_when_stored(api: httpx.Client, pid: str, timeout_s: float = 10) -> 
         time.sleep(0.5)
 
 
+def predictions_counted(metrics_text: str) -> float:
+    """Sum of fraud_predictions_total over all labels, from a /metrics page."""
+    return sum(
+        float(line.rsplit(" ", 1)[1])
+        for line in metrics_text.splitlines()
+        if line.startswith("fraud_predictions_total{")
+    )
+
+
+def prometheus_value(prom: httpx.Client, query: str, timeout_s: float) -> float | None:
+    """Poll a PromQL query until it returns a value (scrapes happen every 15 s)."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            result = prom.get("/api/v1/query", params={"query": query}).json()["data"]["result"]
+            if result:
+                return float(result[0]["value"][1])
+        except (httpx.HTTPError, KeyError, ValueError):
+            pass
+        time.sleep(3)
+    return None
+
+
 def run(args: argparse.Namespace) -> None:
     api = httpx.Client(base_url=args.api_url, headers={"X-API-Key": args.api_key}, timeout=10)
 
@@ -130,6 +154,19 @@ def run(args: argparse.Namespace) -> None:
         "label=False" if row else "row not in the top 500 by score for this decision",
     )
 
+    # 6. Phase 9: /metrics counts predictions (with several workers: summed over all)
+    counted = predictions_counted(api.get("/metrics").text)
+    step("metrics count predictions", counted >= 1, f"fraud_predictions_total = {counted:.0f}")
+    #    ... and Prometheus really scrapes them (only when its URL is given)
+    if args.prometheus_url:
+        with httpx.Client(base_url=args.prometheus_url, timeout=5) as prom:
+            value = prometheus_value(prom, "sum(fraud_predictions_total) >= 1", 60)
+        step(
+            "prometheus scrapes api",
+            value is not None,
+            f"sum(fraud_predictions_total) = {value:.0f}" if value else "no data after 60 s",
+        )
+
 
 def main() -> int:
     load_dotenv()
@@ -140,6 +177,7 @@ def main() -> int:
     parser.add_argument("--api-key", default=keys[0] if keys else "")
     parser.add_argument("--wait", type=float, default=60, help="seconds to wait for readiness")
     parser.add_argument("--no-docker", action="store_true")
+    parser.add_argument("--prometheus-url", default="", help="also check Prometheus scraping")
     args = parser.parse_args()
 
     run(args)

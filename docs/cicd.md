@@ -24,7 +24,7 @@ flowchart LR
 
 | Job | What it does | Why |
 |---|---|---|
-| **lint** | `pre-commit run --all-files`: Ruff lint + format, trailing whitespace, YAML/TOML syntax, large files, private keys | The same hooks as `git commit`, but they cannot be skipped with `--no-verify` |
+| **lint** | `pre-commit run --all-files`: Ruff lint + format, trailing whitespace, YAML/TOML syntax, large files, private keys. Phase 9: `promtool check config` + `promtool test rules` on the alert rules | The same hooks as `git commit`, but they cannot be skipped with `--no-verify`; a broken alert rule fails the build instead of staying silent in production |
 | **test** | All tests with `--cov-fail-under=80`, including the integration tests against a **real PostgreSQL 16** service container | Catches "works on my machine" (Windows laptop vs Linux) and SQLite-vs-Postgres differences (Phase 4 found a foreign-key bug that only Postgres showed) |
 | **gate-and-e2e** | Downloads the real dataset (cached), runs the **model quality gate**, builds the three images, starts the whole Compose stack, runs the **smoke test** | Proves the model is still good AND the containers built from this exact commit work together |
 

@@ -111,6 +111,13 @@ class ApiClient:
     def monitoring(self, days: int = 7) -> dict:
         return self._request("GET", "/v1/monitoring/summary", params={"days": days})
 
+    def latest_report(self, kind: str) -> dict | None:
+        """Latest drift / performance report, or None if the weekly jobs never ran (404)."""
+        body = self._request(
+            "GET", "/v1/monitoring/reports/latest", ok=(404,), params={"kind": kind}
+        )
+        return None if "error" in body else body
+
 
 _override: ApiClient | None = None  # tests put a client wired to a test app here
 

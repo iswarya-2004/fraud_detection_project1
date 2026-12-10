@@ -5,7 +5,8 @@ A pure function of a DataFrame of predictions, so it is tested without a databas
 These are *service* metrics (volume, decisions, score distribution, latency), the fast
 signals available right away. Model quality needs labels, which arrive weeks later, and
 the labels that do exist here are biased (analysts mostly label what was flagged), so
-they are reported as counts with that caveat, not as recall. Drift reports: Phase 7.
+they are reported as counts with that caveat, not as recall. Drift and labelled
+performance come from the Phase 9 batch jobs (fraud.monitoring.jobs).
 """
 
 from __future__ import annotations
@@ -84,5 +85,5 @@ def summarize(df: pd.DataFrame, since: datetime, until: datetime) -> dict:
         "daily": daily,
         "score_histogram": histogram,
         "labels": labels,
-        "drift": None,  # weekly Evidently drift report: Phase 7 (FR-9)
+        "drift": None,  # filled from the latest drift report by the API route
     }

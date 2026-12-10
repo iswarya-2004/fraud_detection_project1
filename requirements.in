@@ -22,3 +22,6 @@ psycopg[binary]
 streamlit
 plotly
 httpx
+# Phase 9: monitoring (/metrics for Prometheus). Drift statistics use scipy (already a
+# dependency); Evidently 0.7.23 was tried and does not import with pandas 3 (docs/monitoring.md).
+prometheus-client
