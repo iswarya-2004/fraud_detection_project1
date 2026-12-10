@@ -1,0 +1,6 @@
+{
+  "_comment": "Step 10.2 promotion gate (fraud.training.retrain.gate). All rules must pass. min_pr_auc_gain_ci_low 0.0 = the challenger must be better with ~95% one-sided confidence (card bootstrap), not just on one lucky holdout.",
+  "min_pr_auc_gain_ci_low": 0.0,
+  "max_recall_drop": 0.02,
+  "flag_rate_ratio": [0.5, 2.0]
+}

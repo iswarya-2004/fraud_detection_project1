@@ -9,6 +9,7 @@ from fastapi import Depends, HTTPException, Request, Security
 from fastapi.security import APIKeyHeader
 from sqlalchemy.orm import Session, sessionmaker
 
+from fraud.api.breaker import CircuitBreaker
 from fraud.serving.model import ModelBundle
 from fraud.settings import Settings
 
@@ -45,6 +46,16 @@ def get_bundle(request: Request) -> ModelBundle:
     return bundle
 
 
+def get_shadow_bundle(request: Request) -> ModelBundle | None:
+    """Phase 10: the shadow (challenger) model, or None when shadow mode is off."""
+    return getattr(request.app.state, "shadow_bundle", None)
+
+
+def get_breaker(request: Request) -> CircuitBreaker | None:
+    """Phase 10: skip the database for a few seconds after it failed (fraud.api.breaker)."""
+    return getattr(request.app.state, "db_breaker", None)
+
+
 def get_session_factory(request: Request) -> sessionmaker[Session]:
     return request.app.state.session_factory
 
@@ -52,4 +63,6 @@ def get_session_factory(request: Request) -> sessionmaker[Session]:
 # Type aliases: `bundle: BundleDep` in a route means "FastAPI, call get_bundle for me".
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 BundleDep = Annotated[ModelBundle, Depends(get_bundle)]
+ShadowDep = Annotated[ModelBundle | None, Depends(get_shadow_bundle)]
+BreakerDep = Annotated[CircuitBreaker | None, Depends(get_breaker)]
 SessionFactoryDep = Annotated[sessionmaker[Session], Depends(get_session_factory)]

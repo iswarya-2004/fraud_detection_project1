@@ -89,6 +89,23 @@ MODEL_INFO = Gauge(
     ["model_version"],
     multiprocess_mode="livemax",
 )
+# Phase 10 shadow mode. Comparing these with fraud_predictions_total shows, live, how
+# differently the challenger would decide (e.g. its flag rate) before anyone promotes it.
+SHADOW_INFO = Gauge(
+    "fraud_shadow_model_info",
+    "Always 1; the label says which model version runs in shadow mode",
+    ["model_version"],
+    multiprocess_mode="livemax",
+)
+SHADOW_PREDICTIONS = Counter(
+    "fraud_shadow_predictions_total",
+    "Decisions the shadow model WOULD have made (never acted on)",
+    ["decision", "model_version"],
+)
+SHADOW_FAILURES = Counter(
+    "fraud_shadow_failures_total",
+    "Transactions the shadow model failed to score (the response was not affected)",
+)
 
 
 def route_label(scope: dict) -> str:

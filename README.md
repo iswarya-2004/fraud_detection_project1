@@ -2,8 +2,8 @@
 
 A production-oriented machine learning project that **scores card transactions for fraud risk**, explains each score, and is designed to be monitored and retrained as fraud patterns change.
 
-> **Project status: Phase 9 (Monitoring) built and rehearsed locally.** Phase 8 deployment is ready but no real server exists yet.
-> A tuned LightGBM pipeline is registered in MLflow as `fraud-detector@champion` and served by a FastAPI service. The service returns a risk score, a decision (approve / review / block) and the top 5 SHAP reasons, and stores every prediction and label in PostgreSQL. A Streamlit dashboard (score + SHAP waterfall, review queue, monitoring) uses only the API ([`docs/dashboard.md`](docs/dashboard.md)). All four services (PostgreSQL, MLflow, API, dashboard) start with one `docker compose up` and pass an end-to-end smoke test ([`docs/containers.md`](docs/containers.md)). This is a **local** stack, not a production deployment. CI runs lint, tests against real Postgres, a model quality gate and the smoke test on every pull request; CD pushes SHA-tagged images to GHCR after CI passes on `main` ([`docs/cicd.md`](docs/cicd.md)). Deployment to a single Ubuntu server is ready: Caddy HTTPS, a firewalled server, deploy-by-SHA with verification and automatic rollback ([`docs/deployment.md`](docs/deployment.md)). It has been rehearsed on this laptop only; **no public server exists yet**. Monitoring (Phase 9): Prometheus + Grafana for live service metrics, weekly drift and delayed-label performance reports, 11 unit-tested alert rules and a runbook ([`docs/monitoring.md`](docs/monitoring.md)). It has been rehearsed with replayed real traffic, but alerts are not delivered to anyone yet. A rehearsal found that batch scoring loses card history above ~130 cards per request ([monitoring.md §7.1](docs/monitoring.md#71-batch-scoring-loses-card-history-bug-since-phase-4-found-in-this-phase)). The latency target (p95 < 100 ms) is **not met** (p95 125 ms in the container); see [`docs/containers.md`](docs/containers.md#6-measured-numbers). Every feature below is marked as either ✅ **Done** or 🔜 **Planned**. See [Project Status](#10-project-status).
+> **Project status: all 10 phases built and rehearsed locally; Phase 10 (retraining, champion/challenger, shadow mode, game day) is the latest.** Phase 8 deployment is ready but no real server exists yet.
+> A tuned LightGBM pipeline is registered in MLflow as `fraud-detector@champion` and served by a FastAPI service. The service returns a risk score, a decision (approve / review / block) and the top 5 SHAP reasons, and stores every prediction and label in PostgreSQL. A Streamlit dashboard (score + SHAP waterfall, review queue, monitoring) uses only the API ([`docs/dashboard.md`](docs/dashboard.md)). All four services (PostgreSQL, MLflow, API, dashboard) start with one `docker compose up` and pass an end-to-end smoke test ([`docs/containers.md`](docs/containers.md)). This is a **local** stack, not a production deployment. CI runs lint, tests against real Postgres, a model quality gate and the smoke test on every pull request; CD pushes SHA-tagged images to GHCR after CI passes on `main` ([`docs/cicd.md`](docs/cicd.md)). Deployment to a single Ubuntu server is ready: Caddy HTTPS, a firewalled server, deploy-by-SHA with verification and automatic rollback ([`docs/deployment.md`](docs/deployment.md)). It has been rehearsed on this laptop only; **no public server exists yet**. Monitoring (Phase 9): Prometheus + Grafana for live service metrics, weekly drift and delayed-label performance reports, 11 unit-tested alert rules and a runbook ([`docs/monitoring.md`](docs/monitoring.md)). It has been rehearsed with replayed real traffic, but alerts are not delivered to anyone yet. A rehearsal found that batch scoring loses card history above ~130 cards per request ([monitoring.md §7.1](docs/monitoring.md#71-batch-scoring-loses-card-history-bug-since-phase-4-found-in-this-phase)). Retraining (Phase 10): a rolling-window challenger must beat the champion on the same holdout (card-bootstrap PR-AUC gain, cost, recall, workload), can run in shadow mode on live traffic, and is promoted or rolled back by moving a registry alias ([`docs/retraining.md`](docs/retraining.md)). A failure game day of 10 scenarios led to 5 fixes, among them a database circuit breaker and automatic model-load retry ([runbook](docs/runbook.md#game-day-step-103-2026-12-06-and-2026-12-10)). The latency target (p95 < 100 ms) is **not met** (p95 125 ms in the container); see [`docs/containers.md`](docs/containers.md#6-measured-numbers). Every feature below is marked as either ✅ **Done** or 🔜 **Planned**. See [Project Status](#10-project-status).
 
 ---
 
@@ -156,6 +156,11 @@ fraud-detection/
 │   ├── containers.md         # Phase 6: Compose stack, images, registry, smoke test, limits
 │   ├── cicd.md               # Phase 7: CI jobs, model quality gate, CD to GHCR
 │   ├── deployment.md         # Phase 8: server setup, HTTPS, deploy/rollback, secrets, limits
+│   ├── monitoring.md         # Phase 9: metrics, drift, delayed-label performance, rehearsal
+│   ├── runbook.md            # What to do per alert + the Phase 10 game day results
+│   ├── retraining.md         # Phase 10: retrain, promotion gate, promote/rollback, shadow mode
+│   ├── interview.md          # Phase 10: the project in interview form (real numbers only)
+│   ├── openapi.json          # Exported API contract (python scripts/export_openapi.py)
 │   └── figures/              # Charts generated by the EDA notebook
 ├── notebooks/
 │   └── 01_eda.ipynb          # EDA on the train split only
@@ -183,6 +188,8 @@ fraud-detection/
 │       │   ├── register.py   # MLflow registry + champion alias
 │       │   ├── publish.py    # Copy the champion to another registry (e.g. the container's)
 │       │   ├── quality_gate.py  # CI: retrain on fixed card sample, fail if PR-AUC regressed
+│       │   ├── retrain.py    # Phase 10: rolling-window challenger + promotion gate
+│       │   ├── promote.py    # Phase 10: promote / rollback / status (moves registry aliases)
 │       │   └── tracking.py   # MLflow setup
 │       ├── explain/
 │       │   └── shap_utils.py # SHAP values, global importance, top reasons
@@ -193,14 +200,16 @@ fraud-detection/
 │       ├── db/
 │       │   ├── models.py     # Tables: transactions, predictions, feedback
 │       │   ├── session.py    # Engine with statement timeout
-│       │   ├── repository.py # Velocity query, inserts, feedback
-│       │   └── seed.py       # Load historical transactions as card history
+│       │   ├── repository.py # Velocity query, inserts, feedback, monitoring queries
+│       │   ├── seed.py       # Load historical transactions as card history
+│       │   └── replay_fallback.py  # Phase 10: load the DB-down fallback file back
 │       ├── monitoring/
 │       │   ├── summary.py    # Service summary behind the monitoring page
 │       │   ├── reference.py  # Phase 9: drift reference (validation period + champion scores)
 │       │   ├── drift.py      # Wasserstein / Jensen-Shannon drift, prediction drift
 │       │   ├── performance.py # Weekly precision/recall from delayed labels
-│       │   └── jobs.py       # python -m fraud.monitoring.jobs all (weekly)
+│       │   ├── shadow.py     # Phase 10: champion vs shadow (challenger) report
+│       │   └── jobs.py       # python -m fraud.monitoring.jobs all | shadow (weekly)
 │       ├── dashboard/
 │       │   ├── Home.py       # streamlit run src/fraud/dashboard/Home.py
 │       │   ├── pages/        # 1_Score, 2_Review_Queue, 3_Monitoring
@@ -215,14 +224,23 @@ fraud-detection/
 │           ├── errors.py     # One JSON error shape, no stack traces to clients
 │           ├── observability.py  # JSON logs, request IDs, safe 500s
 │           ├── persistence.py    # Background insert + file fallback when the DB is down
+│           ├── metrics.py    # Phase 9: Prometheus metrics (/metrics)
+│           ├── shadow.py     # Phase 10: score the shadow model after the response
+│           ├── breaker.py    # Phase 10: database circuit breaker
 │           └── routers/      # health, predict (+batch, model info), feedback, reports
 ├── migrations/               # Alembic: every schema change is a versioned migration
 ├── scripts/
 │   ├── latency_check.py      # Measures p50/p95/p99 of a running API
 │   ├── simulate_traffic.py   # DEMO traffic (oversampled fraud) + chargeback labels
-│   └── smoke_test.py         # End-to-end check of the running stack (exit code 0 = pass)
+│   ├── smoke_test.py         # End-to-end check of the running stack (exit code 0 = pass)
+│   ├── replay_traffic.py     # Phase 9: replay real test-period weeks through the API
+│   ├── drift_backtest.py     # Phase 9: drift rule on every test week
+│   ├── skew_check.py         # Phase 10: served vs offline features for the same transactions
+│   └── export_openapi.py     # Phase 10: write docs/openapi.json
 ├── docker/                   # api / dashboard / mlflow Dockerfiles (multi-stage, non-root)
-├── deploy/                   # Server: bootstrap.sh, docker-compose.prod.yml, Caddyfile, deploy.sh
+├── deploy/                   # Server: bootstrap.sh, docker-compose.prod.yml, Caddyfile, deploy.sh, monitoring-jobs.sh
+├── monitoring/               # Prometheus config + alert rules (with tests), Grafana dashboard
+├── reports/                  # Committed results: final metrics, drift backtest, retrain + skew reports
 ├── tests/
 │   ├── conftest.py           # Tiny synthetic fixture (tests never touch real data)
 │   ├── test_smoke.py         # Package installs and imports
@@ -247,7 +265,11 @@ fraud-detection/
 │   ├── test_monitoring.py    # API -> stored features -> jobs -> reports -> /metrics
 │   ├── test_dashboard.py     # Client<->API contract, charts, every page (AppTest), self-check
 │   ├── test_publish.py       # Registry-to-registry copy keeps threshold, tags and alias
-│   └── test_quality_gate.py  # Card sampling, pass/fail rule, reference update, registration
+│   ├── test_quality_gate.py  # Card sampling, pass/fail rule, reference update, registration
+│   ├── test_retrain.py       # Windows, card bootstrap, gate rules, promote/rollback
+│   ├── test_shadow.py        # Shadow scoring never affects responses; shadow report
+│   ├── test_replay_fallback.py  # Fallback replay: once only, torn lines kept
+│   └── test_breaker.py       # Circuit breaker, model-load retry
 ├── alembic.ini               # Alembic config (the DB URL comes from the environment)
 ├── docker-compose.yml        # The stack: db, mlflow, api, dashboard (health-checked)
 ├── .dockerignore             # Allow-list: only code + configs reach an image
@@ -445,7 +467,7 @@ deactivate
 
 ## 7. How It Works
 
-> Stages 1–6 are **implemented** (Phases 1–5; serving and the analyst dashboard run locally, see [`docs/api.md`](docs/api.md) and [`docs/dashboard.md`](docs/dashboard.md)). Monitoring (7) is partly there: service metrics and feedback labels are collected; drift and performance reports are **planned**. Feature details are in [`docs/features.md`](docs/features.md).
+> All stages are **implemented and rehearsed locally**: serving and the dashboard ([`docs/api.md`](docs/api.md), [`docs/dashboard.md`](docs/dashboard.md)), monitoring ([`docs/monitoring.md`](docs/monitoring.md)) and retraining with a promotion gate ([`docs/retraining.md`](docs/retraining.md)). Retraining is started by a person, not on a schedule (see Project Status). Feature details are in [`docs/features.md`](docs/features.md).
 
 ```mermaid
 flowchart LR
@@ -455,7 +477,25 @@ flowchart LR
     D --> E[Evaluation & threshold selection]
     E --> F[Prediction: score + decision + reasons]
     F --> G[Monitoring & feedback labels]
-    G -->|retrain| D
+    G -->|retrain: challenger, gate, shadow, promote| D
+```
+
+**System architecture** (one server, Docker Compose; only Caddy is reachable from outside):
+
+```mermaid
+flowchart LR
+    C[Client / payment system] -->|HTTPS, X-API-Key| CA[Caddy<br/>TLS, 1 MB body limit]
+    AN[Fraud analyst] -->|HTTPS + password| CA
+    CA --> API[FastAPI<br/>2 workers]
+    CA --> D[Streamlit dashboard]
+    D -->|API key| API
+    API -->|history, predictions, labels| PG[(PostgreSQL)]
+    API -.->|DB down: fallback file| FB[/fallback.jsonl/]
+    API -->|load champion + shadow at start| ML[(MLflow registry<br/>champion / challenger / previous)]
+    P[Prometheus] -->|scrape /metrics| API
+    G[Grafana] --> P
+    J[Weekly jobs<br/>drift, performance, shadow] --> PG
+    R[retrain + promote<br/>run by a person] --> ML
 ```
 
 | Stage | What happens | Why it matters |
@@ -529,12 +569,10 @@ These go beyond the current scope or will be added in later phases.
 
 | Improvement | Description |
 |---|---|
-| **Explainability** | Per-prediction SHAP explanations and reason codes for analysts and customer disputes |
-| **API deployment** | A containerised FastAPI service with input validation, authentication and health checks |
-| **Monitoring** | Scheduled drift reports, latency and error metrics, and alerts when performance drops |
-| **Model retraining** | Retrain on newly labelled data and promote a new model only if it beats the current one |
-| **Experiment tracking** | Log every training run and version models in a registry |
-| **Analyst dashboard** | A UI to score transactions, view explanations and work a review queue |
+| **Alert delivery** | Alertmanager → e-mail or Slack (alerts are only visible in Prometheus/Grafana today) |
+| **Automated retraining trigger** | Monthly schedule and `FraudRecallLow` → run `retrain`, open an issue with the report (promotion stays human) |
+| **Feature store / per-card cache** | Removes the history race and the per-request history query |
+| **High availability** | Two API replicas behind Caddy, managed PostgreSQL with backups |
 | **Real-world scale (out of scope)** | Streaming ingestion, a feature store and Kubernetes. Discussed as design options, not built |
 
 ---
@@ -581,25 +619,31 @@ These go beyond the current scope or will be added in later phases.
 | 9.2 | Drift reference + weekly drift job (data + prediction drift); backtest: alert fires every test week on seasonal card activity while recall stayed ≥ 0.92 |
 | 9.3 | Weekly performance from delayed labels (maturity, unknown flags); matches an independent SQL check exactly |
 | 9.4 | 11 alert rules with promtool unit tests in CI, [runbook](docs/runbook.md); rehearsed: drift, flag-rate, degraded-scoring and storage alerts fired |
+| 10.1 | `fraud.training.retrain`: 12-month rolling window, threshold slice, 6-week holdout; real retrain did **not** beat v1 (PR-AUC 0.9681 vs 0.9686) and was rejected |
+| 10.2 | Promotion gate (card bootstrap, cost, recall, workload), `promote`/`rollback` via aliases, shadow mode (migration `b7e2c4a91f30`); shadow on 47,522 replayed transactions agreed with the offline gate |
+| 10.3 | Game day, 10 scenarios: 5 fixes (circuit breaker, model-load retry, fallback replay tool, 1 MB body limit, 422 alert) and 2 documented findings (history race, labels for retraining) |
+| 10.4 | README + architecture diagram, [retraining](docs/retraining.md), [runbook game day](docs/runbook.md), [interview notes](docs/interview.md), [`openapi.json`](docs/openapi.json); 247 tests, 85% coverage |
+| 0.2–0.3 | Tools in daily use (Docker Desktop, VS Code, Git); branch + pull-request workflow used for every phase (PRs #2–#8) |
 | — | Project README (this file) |
 
 ### 🔜 Next up
 
 | Step | Deliverable |
 |---|---|
-| 0.2 | Verify remaining tools: VS Code, Docker Desktop (Python and Git verified) |
-| 0.3 | Practise the GitHub branch and pull-request workflow (repo is connected) |
-| 7.x | First CI/CD run on GitHub; protect `main` with required checks ([cicd.md §4](docs/cicd.md#4-one-time-repository-setting-github-web-ui)) |
+| 7.x | Protect `main` with required checks ([cicd.md §4](docs/cicd.md#4-one-time-repository-setting-github-web-ui)) |
 | 8.x | Create the server and go live ([deployment.md §2–5](docs/deployment.md#2-step-81-get-a-server)): VM, DuckDNS, `.env`, publish model, first deploy, GitHub environment |
 | — | Fix batch scoring losing card history above ~130 cards ([monitoring.md §7.1](docs/monitoring.md#71-batch-scoring-loses-card-history-bug-since-phase-4-found-in-this-phase)) |
 | — | Deliver alerts (Alertmanager → e-mail/Slack); refine the drift rule on validation data |
 | — | Meet NFR-1 latency: vectorise `add_velocity` (container p95 is 125 ms; [containers.md §6](docs/containers.md#6-measured-numbers)) |
 | — | Slimmer API image: separate serving dependencies ([containers.md §3](docs/containers.md#3-the-images)) |
 | — | Score calibration on a separate recent window (see [model card](docs/model_card.md)) |
+| — | Scheduled retraining (monthly) with labels exported from the `feedback` table ([retraining.md §5](docs/retraining.md#5-what-is-automated-what-is-not)) |
+| — | History race: write a card's transaction before responding, or a per-card cache ([monitoring.md §7](docs/monitoring.md)) |
+| — | Model behaviour tests (invariance, directional) and a Locust load test (testing strategy) |
 
 ### Not started
 
-Retraining (Phase 10), database backups.
+Database backups; a second API replica (a crash costs ~13 s of failed requests, game day 6b).
 
 ---
 

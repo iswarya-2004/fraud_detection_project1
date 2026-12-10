@@ -1,0 +1,171 @@
+{
+  "served_rows": 31900,
+  "matched_rows": 31900,
+  "stored_rows_without_offline_twin": 82,
+  "cards_with_such_rows": 75,
+  "features": {
+    "amt": {
+      "compared_on": "all rows",
+      "rows": 31900,
+      "mismatch_rows": 0,
+      "mismatch_rows_clean_cards": 0,
+      "mismatch_share": 0.0,
+      "rows_clean_cards": 28694,
+      "mismatch_share_clean_cards": 0.0,
+      "examples": []
+    },
+    "category": {
+      "compared_on": "all rows",
+      "rows": 31900,
+      "mismatch_rows": 0,
+      "mismatch_rows_clean_cards": 0,
+      "mismatch_share": 0.0,
+      "rows_clean_cards": 28694,
+      "mismatch_share_clean_cards": 0.0,
+      "examples": []
+    },
+    "hour": {
+      "compared_on": "all rows",
+      "rows": 31900,
+      "mismatch_rows": 0,
+      "mismatch_rows_clean_cards": 0,
+      "mismatch_share": 0.0,
+      "rows_clean_cards": 28694,
+      "mismatch_share_clean_cards": 0.0,
+      "examples": []
+    },
+    "is_night": {
+      "compared_on": "all rows",
+      "rows": 31900,
+      "mismatch_rows": 0,
+      "mismatch_rows_clean_cards": 0,
+      "mismatch_share": 0.0,
+      "rows_clean_cards": 28694,
+      "mismatch_share_clean_cards": 0.0,
+      "examples": []
+    },
+    "age": {
+      "compared_on": "all rows",
+      "rows": 31900,
+      "mismatch_rows": 0,
+      "mismatch_rows_clean_cards": 0,
+      "mismatch_share": 0.0,
+      "rows_clean_cards": 28694,
+      "mismatch_share_clean_cards": 0.0,
+      "examples": []
+    },
+    "txn_count_24h": {
+      "compared_on": "after the first 24 h",
+      "rows": 28723,
+      "mismatch_rows": 158,
+      "mismatch_rows_clean_cards": 1,
+      "mismatch_share": 0.0055,
+      "rows_clean_cards": 25833,
+      "mismatch_share_clean_cards": 0.0,
+      "examples": [
+        {
+          "trans_time": "2021-01-05T01:56:37.000",
+          "txn_count_24h_served": 5.0,
+          "txn_count_24h_offline": 4
+        },
+        {
+          "trans_time": "2021-01-05T02:38:41.000",
+          "txn_count_24h_served": 3.0,
+          "txn_count_24h_offline": 2
+        },
+        {
+          "trans_time": "2021-01-05T03:42:48.000",
+          "txn_count_24h_served": 7.0,
+          "txn_count_24h_offline": 6
+        }
+      ]
+    },
+    "amt_sum_24h": {
+      "compared_on": "after the first 24 h",
+      "rows": 28723,
+      "mismatch_rows": 158,
+      "mismatch_rows_clean_cards": 1,
+      "mismatch_share": 0.0055,
+      "rows_clean_cards": 25833,
+      "mismatch_share_clean_cards": 0.0,
+      "examples": [
+        {
+          "trans_time": "2021-01-05T01:56:37.000",
+          "amt_sum_24h_served": 522.78,
+          "amt_sum_24h_offline": 476.62
+        },
+        {
+          "trans_time": "2021-01-05T02:38:41.000",
+          "amt_sum_24h_served": 1278.56,
+          "amt_sum_24h_offline": 98.37
+        },
+        {
+          "trans_time": "2021-01-05T03:42:48.000",
+          "amt_sum_24h_served": 273.62,
+          "amt_sum_24h_offline": 201.85
+        }
+      ]
+    },
+    "hours_since_prev_txn": {
+      "compared_on": "card's 2nd+ replayed transaction",
+      "rows": 30992,
+      "mismatch_rows": 52,
+      "mismatch_rows_clean_cards": 3,
+      "mismatch_share": 0.0017,
+      "rows_clean_cards": 27860,
+      "mismatch_share_clean_cards": 0.0001,
+      "examples": [
+        {
+          "trans_time": "2021-01-04T15:54:21.000",
+          "hours_since_prev_txn_served": 3.4881,
+          "hours_since_prev_txn_offline": 13.9375
+        },
+        {
+          "trans_time": "2021-01-05T01:56:37.000",
+          "hours_since_prev_txn_served": 2.2475,
+          "hours_since_prev_txn_offline": 2.4413888889
+        },
+        {
+          "trans_time": "2021-01-05T02:38:41.000",
+          "hours_since_prev_txn_served": 4.3544,
+          "hours_since_prev_txn_offline": 13.4930555556
+        }
+      ]
+    },
+    "amt_to_card_mean_ratio": {
+      "compared_on": "all rows (not comparable, see docstring)",
+      "rows": 31900,
+      "mismatch_rows": 25690,
+      "mismatch_rows_clean_cards": 22946,
+      "mismatch_share": 0.8053,
+      "rows_clean_cards": 28694,
+      "mismatch_share_clean_cards": 0.7997,
+      "examples": [
+        {
+          "trans_time": "2021-01-04T00:00:07.000",
+          "amt_to_card_mean_ratio_served": 1.0,
+          "amt_to_card_mean_ratio_offline": 1.1461952849
+        },
+        {
+          "trans_time": "2021-01-04T00:00:27.000",
+          "amt_to_card_mean_ratio_served": 1.0,
+          "amt_to_card_mean_ratio_offline": 5.4901164953
+        },
+        {
+          "trans_time": "2021-01-04T00:01:04.000",
+          "amt_to_card_mean_ratio_served": 1.0,
+          "amt_to_card_mean_ratio_offline": 0.7037367028
+        }
+      ]
+    }
+  },
+  "skew_found": [
+    "txn_count_24h",
+    "amt_sum_24h",
+    "hours_since_prev_txn"
+  ],
+  "window": [
+    "2021-01-04T00:00:00",
+    "2021-01-18T00:00:00"
+  ]
+}

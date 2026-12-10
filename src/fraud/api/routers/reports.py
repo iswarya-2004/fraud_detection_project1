@@ -94,9 +94,9 @@ def monitoring_summary(
 
 @router.get("/monitoring/reports/latest", response_model=MonitoringReportOut)
 def latest_monitoring_report(
-    factory: SessionFactoryDep, kind: Literal["drift", "performance"]
+    factory: SessionFactoryDep, kind: Literal["drift", "performance", "shadow"]
 ) -> MonitoringReportOut:
-    """The latest drift or performance report written by the batch jobs (Phase 9)."""
+    """The latest drift, performance or shadow report written by the batch jobs."""
     try:
         with factory() as session:
             report = latest_report(session, kind)

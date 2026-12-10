@@ -13,6 +13,12 @@
 
 	@api path /v1/* /health/* /docs /docs/* /openapi.json /redoc
 	handle @api {
+		# Phase 10 game day: the API parses a whole body before it can count the rows, so
+		# a 23 MB batch (100,000 rows) cost ~90 MB of API memory just to be rejected. The
+		# largest legal batch (1,000 rows) is under 0.5 MB: anything above 1 MB gets 413 here.
+		request_body {
+			max_size 1MB
+		}
 		reverse_proxy api:8000
 	}
 

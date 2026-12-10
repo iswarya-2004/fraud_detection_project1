@@ -69,6 +69,8 @@ services:
       CARD_HASH_SALT: ${CARD_HASH_SALT:?Set CARD_HASH_SALT in .env}
       FALLBACK_LOG_PATH: /app/logs/predictions_fallback.jsonl
       API_WORKERS: ${API_WORKERS:-2}
+      # Phase 10: e.g. "challenger" = score every request with it too, never act on it
+      SHADOW_MODEL_ALIAS: ${SHADOW_MODEL_ALIAS:-}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

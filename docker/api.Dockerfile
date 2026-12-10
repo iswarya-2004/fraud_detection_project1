@@ -35,8 +35,14 @@ RUN pip install --no-cache-dir --no-deps -e . \
 
 # PROMETHEUS_MULTIPROC_DIR (Step 9.1): with several uvicorn workers, each process writes
 # its metrics to files here and /metrics adds them up (src/fraud/api/metrics.py).
+# MLFLOW_HTTP_*: fail fast when the registry is down (Phase 10 game day: the defaults,
+# 7 retries with doubling waits, blocked API start-up for ~3 minutes). The API then
+# starts without a model (not ready) and retries in the background (fraud.api.main).
 ENV PYTHONUNBUFFERED=1 \
     MLFLOW_DISABLE_AGENT_HINT=1 \
+    MLFLOW_HTTP_REQUEST_MAX_RETRIES=2 \
+    MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR=1 \
+    MLFLOW_HTTP_REQUEST_TIMEOUT=30 \
     API_WORKERS=2 \
     PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus-metrics
 USER appuser

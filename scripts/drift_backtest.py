@@ -197,7 +197,7 @@ def main() -> None:
         for name, df in cases.items()
     ]
 
-    OUT.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    OUT.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in result.items() if k != "reference"}, indent=1)[:12000])
 
 

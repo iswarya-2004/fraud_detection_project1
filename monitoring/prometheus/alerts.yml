@@ -39,6 +39,21 @@ groups:
           summary: "{{ $value | humanizePercentage }} of API requests fail with 5xx (limit 1%)"
           runbook: "docs/runbook.md#fraudapierrorrate"
 
+      - alert: FraudInputRejected
+        # Phase 10 game day (scenario 1): a client sends data the API rejects (422), e.g.
+        # a new merchant category. The API is right to reject it, but those transactions
+        # are NOT being scored: someone must fix the client or extend the schema.
+        expr: |
+          sum(rate(fraud_http_request_duration_seconds_count{route=~"/v1/predict.*", status="422"}[5m]))
+            / sum(rate(fraud_http_request_duration_seconds_count{route=~"/v1/predict.*"}[5m]))
+            > 0.05
+          and sum(rate(fraud_http_request_duration_seconds_count{route=~"/v1/predict.*"}[5m])) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of scoring requests rejected as invalid (422)"
+          runbook: "docs/runbook.md#fraudinputrejected"
+
       - alert: FraudPredictLatencyHigh
         # NFR-1: p95 under 100 ms for one prediction. Only judged with real traffic
         # (>= 0.05 requests/s), so a handful of requests cannot trigger it.

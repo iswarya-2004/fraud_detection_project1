@@ -16,6 +16,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from fraud.api.breaker import CircuitBreaker
 from fraud.api.metrics import PERSIST_FAILURES
 from fraud.db.models import Prediction, Transaction
 from fraud.db.repository import save_scored
@@ -32,11 +33,18 @@ def persist_scored(
     factory: sessionmaker[Session],
     records: Sequence[tuple[Transaction, Prediction]],
     fallback_path: Path,
+    breaker: CircuitBreaker | None = None,
 ) -> None:
     try:
+        if breaker is not None and not breaker.allow():
+            raise ConnectionError("database circuit open (recent failure)")
         with factory() as session:
             save_scored(session, records)
+        if breaker is not None:
+            breaker.success()
     except Exception as exc:
+        if breaker is not None and not isinstance(exc, ConnectionError):
+            breaker.failure()
         PERSIST_FAILURES.inc(len(records))
         logger.error(
             "persist_failed_using_fallback",

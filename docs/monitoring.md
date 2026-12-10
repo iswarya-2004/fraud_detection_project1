@@ -279,9 +279,11 @@ a statement timeout that scales with batch size.
 | 200 ms limit also applies to read endpoints | One cold-start `/v1/predictions` call timed out (503) in the rehearsal; a burst of these would trigger `FraudApiErrorRate` |
 | Statistics go stale for new data | Fixed for the jobs (`ANALYZE` first; without it the drift query hit the 120 s limit). The API's own queries use indexes and were not affected |
 | Label-maturity assumption (30 days) | An ASSUMPTION; real chargeback windows can be longer. Recall is a lower bound when analysts skip flags |
-| Reference tied to one model version | Rebuild after every promotion (Phase 10 should automate this) |
-| No fallback-file replay tool | Predictions in the fallback file stay out of reports until loaded back by hand |
+| Reference tied to one model version | Rebuild after every promotion. Phase 10: `promote`/`rollback` print the rebuild command; not automatic, because the data needed lives on the laptop, not the server |
+| ~~No fallback-file replay tool~~ | Fixed in Phase 10: `python -m fraud.db.replay_fallback` (runbook, FraudPredictionsNotStored) |
 | Multiprocess gauges | `livemin`/`livemax` gauges can keep a dead worker's value until the container restarts (prometheus_client limitation) |
 | Prometheus keeps 15 days | Longer history needs remote storage |
 | Smoke test's "label visible" check | It looks for its prediction among the top 500 by score in that decision. After the replays (~56,000 approved predictions in the dev database) a low-scoring test prediction is not in that list, so the check fails on the dev stack (9/10). On a fresh database (CI) it passes. Fix: a `GET /v1/predictions/{id}` endpoint |
+| History race (Phase 10 skew check) | A card's transaction is stored by a background task AFTER the response. A next transaction of the same card arriving before that insert commits does not see it (1 of 25,833 replayed rows, at 750x real speed). Rapid bursts (card testing) are where it would matter. Fix options: insert the transaction before responding (+ a few ms), or a per-card in-memory/Redis cache |
+| Retraining ignores the `feedback` table | `fraud.training.retrain` learns from the dataset's labels. New chargebacks (game day scenario 2) would not reach the next model until a label export from `feedback` exists |
 | Grafana/Prometheus memory on the server | +640 MB of limits (384 + 256); check the VM has room before adding |

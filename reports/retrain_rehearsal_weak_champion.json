@@ -1,0 +1,83 @@
+{
+  "windows": {
+    "train_start": "2019-10-23",
+    "threshold_start": "2020-10-23",
+    "holdout_start": "2020-11-20",
+    "cutoff": "2021-01-01"
+  },
+  "rows": {
+    "train": 926706,
+    "threshold": 63870,
+    "holdout": 168046
+  },
+  "frauds": {
+    "train": 4849,
+    "threshold": 269,
+    "holdout": 378
+  },
+  "champion": {
+    "pr_auc": 0.802825619140545,
+    "roc_auc": 0.9974136814589376,
+    "brier": 0.06517482740362657,
+    "recall_at_fpr_0.1pct": 0.7804232804232805,
+    "recall_at_fpr_0.5pct": 0.9259259259259259,
+    "recall_at_fpr_1pct": 0.955026455026455,
+    "threshold": 0.705412,
+    "recall": 0.9021164021164021,
+    "precision": 0.3654876741693462,
+    "flag_rate": 0.0055520512240696,
+    "alerts": 933,
+    "cost": 15417.27,
+    "version": "1"
+  },
+  "challenger": {
+    "pr_auc": 0.9681258252766145,
+    "roc_auc": 0.9994802023096033,
+    "brier": 0.0005505810756719179,
+    "recall_at_fpr_0.1pct": 0.9656084656084656,
+    "recall_at_fpr_0.5pct": 0.9894179894179894,
+    "recall_at_fpr_1pct": 0.9947089947089947,
+    "threshold": 0.28295669253532896,
+    "recall": 0.9682539682539683,
+    "precision": 0.6841121495327103,
+    "flag_rate": 0.0031836520952596313,
+    "alerts": 535,
+    "cost": 5783.74,
+    "version": "2"
+  },
+  "bootstrap": {
+    "rounds": 300,
+    "mean_gain": 0.1656,
+    "ci90": [
+      0.1352,
+      0.2104
+    ],
+    "share_challenger_better": 1.0
+  },
+  "gate": {
+    "passed": true,
+    "checks": [
+      {
+        "rule": "PR-AUC gain is real: lower end of the 90% bootstrap interval > 0.0",
+        "value": 0.1352,
+        "passed": true
+      },
+      {
+        "rule": "expected cost (missed fraud $ + $10 per false alarm) not higher",
+        "value": -9633.53,
+        "passed": true
+      },
+      {
+        "rule": "recall at its threshold not more than 0.02 below",
+        "value": 0.0661,
+        "passed": true
+      },
+      {
+        "rule": "flag rate (analyst workload) within 0.5x-2.0x of the champion's",
+        "value": 0.573,
+        "passed": true
+      }
+    ]
+  },
+  "created_at": "2026-12-06T15:28:34+00:00"
+}

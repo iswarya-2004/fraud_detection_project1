@@ -55,7 +55,9 @@ critical. No scoring, or Prometheus lost its way to the API (then scoring may st
 3. From outside: `curl -s https://<domain>/health/live`. If this works, the API is fine
    and the problem is Prometheus → API (`dc logs prometheus`).
 
-**Fix:** container stopped → `dc up -d api`. Crash right after a deploy → roll back:
+**Fix:** container stopped → `dc up -d api`. Note: Docker restarts a **crashed** API on
+its own (`restart: unless-stopped`; game day: back after 13 s), but not one stopped with
+`docker kill` or `docker stop`, which count as a deliberate stop. Crash right after a deploy → roll back:
 `bash deploy.sh rollback`. Out of memory → check `mem_limit` in
 `docker-compose.prod.yml` against `docker stats`.
 
@@ -68,9 +70,11 @@ does every scoring request. **Impact:** critical.
 2. Usual causes: MLflow down (`dc ps mlflow`), the registry has no `champion` alias (new
    empty volume), or the model version lacks the `threshold` tag.
 
-**Fix:** MLflow down → `dc up -d mlflow`, then `dc restart api` (the model loads only at
-start-up). Empty registry → publish the model again through the SSH tunnel
-([deployment.md](deployment.md), first start), then `dc restart api`.
+**Fix:** MLflow down → `dc up -d mlflow`. Since Phase 10 the API retries loading every
+30 s by itself (`model_loaded_after_retry` in the log): game day scenario 7 became ready
+33 s after MLflow was back, without a restart. Empty registry → publish the model again
+through the SSH tunnel ([deployment.md](deployment.md), first start); the retry picks it
+up as well.
 
 ### FraudApiErrorRate
 
@@ -86,6 +90,23 @@ critical. Clients get errors.
 
 **Fix:** started with a deploy → `bash deploy.sh rollback`. Database problems → see
 [FraudScoringWithoutHistory](#fraudscoringwithouthistory).
+
+### FraudInputRejected
+
+**Means:** more than 5% of scoring requests got 422 (invalid input) for 10 minutes, with
+real traffic. **Impact:** warning. The API is right to reject them, but those
+transactions are **not scored at all**: depending on the client, they are approved
+blindly or dropped.
+
+1. `dc logs --since 15m api | grep validation_error | head`. The log says which field
+   failed, never its value (no card data in logs).
+2. Grafana: one client or all? A new release of a client, or a new value (e.g. a merchant
+   category the model has never seen, game day scenario 1: `category="crypto"`)?
+
+**Fix:** a client bug → that client's team fixes it. A legitimate new value → do **not**
+just widen the schema. The model has never seen the value, so its score would mean
+little. Add it to the schema with a mapping or an "other" bucket, retrain, and run the
+challenger through the gate (docs/retraining.md).
 
 ### FraudPredictLatencyHigh
 
@@ -118,7 +139,15 @@ odd scores.
 2. `dc logs api | grep history_unavailable` shows the error type (e.g. `OperationalError`
    = cannot connect or statement timeout).
 
-**Fix:** database down → `dc up -d db`. Statement timeouts under load → look for long
+While the database is unreachable, a circuit breaker skips it for 5 s after each failure,
+so scoring stays fast (game day: p50 86 ms during the outage instead of ~3.9 s).
+`db_circuit_opened` in the log marks the start.
+
+**Fix:** database down → `dc up -d db`. A missing index (game day scenario 4: p50 409 ms,
+2.4% scored without history): `\d transactions` must list
+`ix_transactions_card_time_amount`; rebuild it without locking the table with
+`create index concurrently ix_transactions_card_time_amount on transactions
+(cc_num_hash, trans_time) include (amount)`. Statement timeouts under load → look for long
 queries: `dc exec db psql -U fraud -d fraud -c "select pid, now()-query_start, query from
 pg_stat_activity where state <> 'idle'"`.
 
@@ -132,9 +161,15 @@ transactions until they are restored.
 1. Same database checks as above.
 2. Size of the gap: `dc exec api wc -l /app/logs/predictions_fallback.jsonl`.
 
-**Fix:** fix the database first. Then load the file back into the database. No replay
-script exists yet; this is a known gap (monitoring.md, §7). Keep the file until it has
-been loaded.
+**Fix:** fix the database first. Then load the file back (Phase 10):
+
+```bash
+dc exec api python -m fraud.db.replay_fallback /app/logs/predictions_fallback.jsonl
+```
+
+It skips rows already stored (safe to run twice) and renames the file to
+`*.replayed-<time>` when done. If it reports unreadable lines (e.g. a line cut off by a
+crash), it keeps the file as it is: inspect it, never delete it unread.
 
 ---
 
@@ -213,3 +248,30 @@ are not running. **Impact:** warning. The model alerts above are blind until fix
 **Fix:** common errors: no `reference/reference.parquet` (build it and copy it,
 monitoring.md §5); `insufficient_data` (fewer than 1,000 transactions in the window, so
 there is nothing to judge, which is not an error).
+
+---
+
+## Game day (Step 10.3, 2026-12-06 and 2026-12-10)
+
+Every failure scenario from the guide (section 11), caused **on purpose** on the dev stack
+under traffic, to check that the alert fires, the runbook entry works and nothing is lost.
+Traffic for most scenarios came from a small generator (2–5 requests/s, single
+predictions). Results:
+
+| # | Scenario (how it was caused) | What happened | Alert | Fixed / changed |
+|---|---|---|---|---|
+| 1 | Bad input: 20% of requests with `category="crypto"` | 422 for each, never scored; 1,797 requests, 340 rejected | **FraudInputRejected** (new) fired after its 10 min | New alert + runbook entry; 422s now log the failed fields (never values) |
+| 2 | Concept drift: 50 chargebacks on approved `shopping_net` > $100 rows in the latest mature week | Recall of that week 0.9365 → 0.5221 | **FraudRecallLow** fired 42 s after the job | Labels removed afterwards. Gap found: `retrain` reads dataset labels, not the `feedback` table |
+| 3 | Data drift (Phase 9: amounts × 1.5) | 5/9 features drifted, flag rate × 2.65 | FraudDataDrift, FraudFlagRateDoubled | monitoring.md §6 |
+| 4 | Slow database: covering index dropped | All 955 requests 200; p50 105 → 409 ms; 23 (2.4%) scored without history | **FraudScoringWithoutHistory** after ~6 min | Index rebuilt `concurrently`; steps added above |
+| 5 | Database down for 2 min (`dc stop db`) | All 200, but **p50 3.9 s** (connection attempts). 70 predictions in the fallback file, replayed: 70 inserted, second run 0 | FraudPredictionsNotStored (35 s), FraudScoringWithoutHistory | **Circuit breaker**: same outage p50 86 ms; 165 fallback rows replayed. **Replay tool** `fraud.db.replay_fallback` |
+| 6a | One worker killed (SIGKILL) | 1 in-flight request failed, 238 fine; worker replaced in ~11 s | none (too short) | — |
+| 6b | API process exits (crash) | Docker restarted it: 13 s of failed connections (27 requests) | none (< 2 min) | Known limit: one replica |
+| 6c | `docker kill` on the container | **Not** restarted (counts as a manual stop) | **FraudApiDown** after 2.5 min | Runbook note above |
+| 7 | Model registry down at API start | Before: no answer for ~171 s (MLflow retries), then no model until a manual restart | **FraudModelNotLoaded** | Fail-fast MLflow settings in the image (now up in 32 s) + background retry (ready 33 s after MLflow returned, no restart) |
+| 8 | Bad deploy | Not repeated here: Phase 8 rehearsal rolled a bad image back automatically in 43 s | (deploy script verify step) | [deployment.md](deployment.md) |
+| 9 | Huge batch: 100,000 rows (23 MB) | 422 in 1.1 s, but API memory +~90 MB to parse it | — | **Caddy `max_size 1MB`** on API routes: 41.7 MB body → 413 in 55 ms; largest legal batch (0.42 MB) still passes |
+| 10 | Training/serving skew (`scripts/skew_check.py`) | Row features identical on 31,900 rows. History features: 4 differences on 25,833+ clean rows | — | Found a **race**: a card's next transaction can miss the previous one if it arrives before the background insert commits (1 case). 2 same-second tie-breaks. Documented, not fixed |
+
+**Not covered:** a full disk, a certificate expiry, a real server outage. These need
+the real server (Phase 8).

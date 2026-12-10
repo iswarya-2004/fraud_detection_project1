@@ -83,6 +83,8 @@ services:
       CARD_HASH_SALT: ${CARD_HASH_SALT:?Set CARD_HASH_SALT in .env}
       FALLBACK_LOG_PATH: /app/logs/predictions_fallback.jsonl
       API_WORKERS: ${API_WORKERS:-2}
+      # Phase 10: e.g. "challenger" = score every request with it too, never act on it
+      SHADOW_MODEL_ALIAS: ${SHADOW_MODEL_ALIAS:-}
     volumes:
       - apilogs:/app/logs
     mem_limit: 1536m  # measured ~565 MB idle with 2 workers (docs/containers.md)

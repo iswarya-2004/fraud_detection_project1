@@ -1,0 +1,1488 @@
+{
+  "components": {
+    "schemas": {
+      "BatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/Transaction"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Transactions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "transactions"
+        ],
+        "title": "BatchRequest",
+        "type": "object"
+      },
+      "BatchResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "predictions": {
+            "items": {
+              "$ref": "#/components/schemas/Prediction"
+            },
+            "title": "Predictions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "predictions"
+        ],
+        "title": "BatchResponse",
+        "type": "object"
+      },
+      "DailyStats": {
+        "properties": {
+          "approve": {
+            "title": "Approve",
+            "type": "integer"
+          },
+          "block": {
+            "title": "Block",
+            "type": "integer"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Latency Ms"
+          },
+          "review": {
+            "title": "Review",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "count",
+          "approve",
+          "review",
+          "block",
+          "p95_latency_ms"
+        ],
+        "title": "DailyStats",
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "FeedbackRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "is_fraud": {
+            "title": "Is Fraud",
+            "type": "boolean"
+          },
+          "source": {
+            "default": "analyst",
+            "enum": [
+              "analyst",
+              "chargeback"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_fraud"
+        ],
+        "title": "FeedbackRequest",
+        "type": "object"
+      },
+      "FeedbackResponse": {
+        "properties": {
+          "is_fraud": {
+            "title": "Is Fraud",
+            "type": "boolean"
+          },
+          "labelled_at": {
+            "format": "date-time",
+            "title": "Labelled At",
+            "type": "string"
+          },
+          "prediction_id": {
+            "format": "uuid",
+            "title": "Prediction Id",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "analyst",
+              "chargeback"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prediction_id",
+          "is_fraud",
+          "source",
+          "labelled_at"
+        ],
+        "title": "FeedbackResponse",
+        "type": "object"
+      },
+      "HistogramBin": {
+        "properties": {
+          "bin_end": {
+            "title": "Bin End",
+            "type": "number"
+          },
+          "bin_start": {
+            "title": "Bin Start",
+            "type": "number"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bin_start",
+          "bin_end",
+          "count"
+        ],
+        "title": "HistogramBin",
+        "type": "object"
+      },
+      "LabelStats": {
+        "properties": {
+          "confirmed_fraud": {
+            "title": "Confirmed Fraud",
+            "type": "integer"
+          },
+          "flagged_labelled": {
+            "title": "Flagged Labelled",
+            "type": "integer"
+          },
+          "flagged_precision": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fraud share among LABELLED review/block predictions (biased sample)",
+            "title": "Flagged Precision"
+          },
+          "labelled": {
+            "title": "Labelled",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "labelled",
+          "confirmed_fraud",
+          "flagged_labelled",
+          "flagged_precision"
+        ],
+        "title": "LabelStats",
+        "type": "object"
+      },
+      "LatencyStats": {
+        "properties": {
+          "p50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50"
+          },
+          "p95": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95"
+          },
+          "p99": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P99"
+          },
+          "target_p95": {
+            "title": "Target P95",
+            "type": "number"
+          }
+        },
+        "required": [
+          "p50",
+          "p95",
+          "p99",
+          "target_p95"
+        ],
+        "title": "LatencyStats",
+        "type": "object"
+      },
+      "ModelInfo": {
+        "properties": {
+          "block_threshold": {
+            "title": "Block Threshold",
+            "type": "number"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model_name",
+          "model_version",
+          "threshold",
+          "block_threshold"
+        ],
+        "title": "ModelInfo",
+        "type": "object"
+      },
+      "MonitoringReportOut": {
+        "description": "The latest result of a batch monitoring job (drift or performance).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "drift",
+              "performance",
+              "shadow"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "alert",
+              "insufficient_data"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          },
+          "window_end": {
+            "format": "date-time",
+            "title": "Window End",
+            "type": "string"
+          },
+          "window_start": {
+            "format": "date-time",
+            "title": "Window Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "created_at",
+          "window_start",
+          "window_end",
+          "model_version",
+          "status",
+          "summary"
+        ],
+        "title": "MonitoringReportOut",
+        "type": "object"
+      },
+      "MonitoringSummary": {
+        "properties": {
+          "block_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Rate"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/DailyStats"
+            },
+            "title": "Daily",
+            "type": "array"
+          },
+          "decisions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Decisions",
+            "type": "object"
+          },
+          "drift": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Key numbers of the latest drift report (Phase 9); null if none yet",
+            "title": "Drift"
+          },
+          "labels": {
+            "$ref": "#/components/schemas/LabelStats"
+          },
+          "latency_ms": {
+            "$ref": "#/components/schemas/LatencyStats"
+          },
+          "no_history_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Scored without card history",
+            "title": "No History Share"
+          },
+          "review_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Rate"
+          },
+          "score_histogram": {
+            "items": {
+              "$ref": "#/components/schemas/HistogramBin"
+            },
+            "title": "Score Histogram",
+            "type": "array"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "until",
+          "total",
+          "decisions",
+          "review_rate",
+          "block_rate",
+          "no_history_share",
+          "latency_ms",
+          "daily",
+          "score_histogram",
+          "labels",
+          "drift"
+        ],
+        "title": "MonitoringSummary",
+        "type": "object"
+      },
+      "Prediction": {
+        "properties": {
+          "base_value": {
+            "description": "Model's average output (log-odds): where the explanation starts",
+            "title": "Base Value",
+            "type": "number"
+          },
+          "block_threshold": {
+            "description": "Block at or above this score",
+            "title": "Block Threshold",
+            "type": "number"
+          },
+          "decision": {
+            "enum": [
+              "approve",
+              "review",
+              "block"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "history_available": {
+            "description": "False if card history could not be read (scored as a new card)",
+            "title": "History Available",
+            "type": "boolean"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "log_odds": {
+            "description": "This transaction's model output (log-odds) = base_value + all contributions",
+            "title": "Log Odds",
+            "type": "number"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "prediction_id": {
+            "description": "Use this ID to send feedback later",
+            "format": "uuid",
+            "title": "Prediction Id",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "score": {
+            "description": "Risk score for ranking. Not a calibrated probability.",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "number"
+          },
+          "threshold": {
+            "description": "Review at or above this score",
+            "title": "Threshold",
+            "type": "number"
+          },
+          "top_features": {
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "title": "Top Features",
+            "type": "array"
+          }
+        },
+        "required": [
+          "prediction_id",
+          "request_id",
+          "score",
+          "decision",
+          "threshold",
+          "block_threshold",
+          "model_name",
+          "model_version",
+          "top_features",
+          "base_value",
+          "log_odds",
+          "history_available",
+          "latency_ms"
+        ],
+        "title": "Prediction",
+        "type": "object"
+      },
+      "PredictionList": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "predictions": {
+            "items": {
+              "$ref": "#/components/schemas/PredictionRecord"
+            },
+            "title": "Predictions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "predictions"
+        ],
+        "title": "PredictionList",
+        "type": "object"
+      },
+      "PredictionRecord": {
+        "description": "A stored prediction with its transaction (never the card number) and its label.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "approve",
+              "review",
+              "block"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True = fraud, False = legit, None = not labelled",
+            "title": "Label"
+          },
+          "merchant": {
+            "title": "Merchant",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "prediction_id": {
+            "format": "uuid",
+            "title": "Prediction Id",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "top_features": {
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "title": "Top Features",
+            "type": "array"
+          },
+          "trans_time": {
+            "format": "date-time",
+            "title": "Trans Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prediction_id",
+          "created_at",
+          "score",
+          "decision",
+          "model_version",
+          "top_features",
+          "trans_time",
+          "amount",
+          "merchant",
+          "category",
+          "label"
+        ],
+        "title": "PredictionRecord",
+        "type": "object"
+      },
+      "Reason": {
+        "description": "One feature's push on the score (SHAP value, in log-odds).",
+        "properties": {
+          "contribution": {
+            "description": "> 0 raises the fraud risk, < 0 lowers it",
+            "title": "Contribution",
+            "type": "number"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The feature's value for this transaction",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "feature",
+          "value",
+          "contribution"
+        ],
+        "title": "Reason",
+        "type": "object"
+      },
+      "Transaction": {
+        "additionalProperties": false,
+        "description": "One card transaction to score.",
+        "examples": [
+          {
+            "amount": 912.35,
+            "category": "shopping_net",
+            "cc_num": "4532015112830366",
+            "dob": "1975-04-12",
+            "lat": 40.71,
+            "long": -74.0,
+            "merch_lat": 40.9,
+            "merch_long": -73.6,
+            "merchant": "Example Store",
+            "trans_time": "2021-01-05T23:41:00"
+          }
+        ],
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000.0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "category": {
+            "enum": [
+              "entertainment",
+              "food_dining",
+              "gas_transport",
+              "grocery_net",
+              "grocery_pos",
+              "health_fitness",
+              "home",
+              "kids_pets",
+              "misc_net",
+              "misc_pos",
+              "personal_care",
+              "shopping_net",
+              "shopping_pos",
+              "travel"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "cc_num": {
+            "maxLength": 19,
+            "minLength": 11,
+            "pattern": "^\\d+$",
+            "title": "Cc Num",
+            "type": "string"
+          },
+          "dob": {
+            "format": "date",
+            "title": "Dob",
+            "type": "string"
+          },
+          "lat": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Lat",
+            "type": "number"
+          },
+          "long": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Long",
+            "type": "number"
+          },
+          "merch_lat": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Merch Lat",
+            "type": "number"
+          },
+          "merch_long": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Merch Long",
+            "type": "number"
+          },
+          "merchant": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Merchant",
+            "type": "string"
+          },
+          "trans_time": {
+            "format": "date-time",
+            "title": "Trans Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cc_num",
+          "trans_time",
+          "amount",
+          "merchant",
+          "category",
+          "lat",
+          "long",
+          "merch_lat",
+          "merch_long",
+          "dob"
+        ],
+        "title": "Transaction",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "APIKeyHeader": {
+        "in": "header",
+        "name": "X-API-Key",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Scores card transactions for fraud risk. Send the API key in `X-API-Key`. Scores rank risk; they are not calibrated probabilities.",
+    "title": "Fraud Detection API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health/live": {
+      "get": {
+        "operationId": "live_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Live Health Live Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Live",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "ready_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Ready",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/v1/feedback/{prediction_id}": {
+      "post": {
+        "description": "Record whether a scored transaction was really fraud. One label per prediction.",
+        "operationId": "feedback_v1_feedback__prediction_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "prediction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Prediction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Feedback",
+        "tags": [
+          "feedback"
+        ]
+      }
+    },
+    "/v1/model": {
+      "get": {
+        "description": "Which model version is serving, and its decision thresholds.",
+        "operationId": "model_info_v1_model_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Model Info",
+        "tags": [
+          "predict"
+        ]
+      }
+    },
+    "/v1/monitoring/reports/latest": {
+      "get": {
+        "description": "The latest drift, performance or shadow report written by the batch jobs.",
+        "operationId": "latest_monitoring_report_v1_monitoring_reports_latest_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "drift",
+                "performance",
+                "shadow"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Latest Monitoring Report",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/monitoring/summary": {
+      "get": {
+        "description": "Volume, decisions, score distribution, latency and labels for the last `days`.",
+        "operationId": "monitoring_summary_v1_monitoring_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Monitoring Summary",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/predict": {
+      "post": {
+        "description": "Score one transaction: risk score, decision and the top-5 reasons.",
+        "operationId": "predict_v1_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Transaction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prediction"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Predict",
+        "tags": [
+          "predict"
+        ]
+      }
+    },
+    "/v1/predict/batch": {
+      "post": {
+        "description": "Score up to 1,000 transactions in one call (latency_ms is for the whole batch).",
+        "operationId": "predict_batch_v1_predict_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Predict Batch",
+        "tags": [
+          "predict"
+        ]
+      }
+    },
+    "/v1/predictions": {
+      "get": {
+        "description": "Stored predictions, highest score first.\n\nThe review queue is `?decision=review&unlabelled=true`.",
+        "operationId": "predictions_v1_predictions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "decision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "approve",
+                    "review",
+                    "block"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unlabelled",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Unlabelled",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Predictions",
+        "tags": [
+          "reports"
+        ]
+      }
+    }
+  }
+}
