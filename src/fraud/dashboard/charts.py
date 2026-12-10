@@ -202,3 +202,52 @@ def latency_trend(daily: list[dict], target_ms: float) -> go.Figure:
     )
     fig.update_layout(height=300, margin={"t": 30, "b": 10}, yaxis_title="p95 latency (ms)")
     return fig
+
+
+def drift_bars(features: list[dict]) -> go.Figure:
+    """Drift statistic per feature, drifted ones in red, each with its threshold."""
+    rows = sorted((f for f in features if f["statistic"] is not None), key=lambda f: f["statistic"])
+    fig = go.Figure(
+        go.Bar(
+            x=[f["statistic"] for f in rows],
+            y=[label(f["feature"]) for f in rows],
+            orientation="h",
+            marker_color=[RAISES_RISK if f["drifted"] else "#90a4ae" for f in rows],
+            hovertext=[f["method"] for f in rows],
+        )
+    )
+    thresholds = {f["threshold"] for f in rows}
+    for t in thresholds:
+        fig.add_vline(x=t, line_dash="dash", line_color="#37474f", annotation_text=f"{t}")
+    fig.update_layout(
+        height=60 + 32 * len(rows),
+        margin={"t": 30, "b": 10},
+        xaxis_title="drift statistic (0 = same as reference)",
+    )
+    return fig
+
+
+def weekly_recall(weeks: list[dict], alert_below: float) -> go.Figure:
+    """Recall and precision per mature week; pending weeks are left out."""
+    judged = [w for w in weeks if "recall" in w]
+    fig = go.Figure()
+    for key, color in (("recall", "#2e7d32"), ("precision", "#1565c0")):
+        fig.add_trace(
+            go.Scatter(
+                x=[w["week_start"] for w in judged],
+                y=[w[key] for w in judged],
+                mode="lines+markers",
+                name=key,
+                line={"color": color},
+            )
+        )
+    fig.add_hline(
+        y=alert_below,
+        line_dash="dash",
+        line_color=RAISES_RISK,
+        annotation_text=f"recall alert < {alert_below:.0%}",
+    )
+    fig.update_layout(
+        height=300, margin={"t": 30, "b": 10}, yaxis={"range": [0, 1.05], "tickformat": ".0%"}
+    )
+    return fig

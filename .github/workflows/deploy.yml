@@ -68,7 +68,11 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
       - name: Copy deploy files
-        run: scp deploy/docker-compose.prod.yml deploy/Caddyfile deploy/deploy.sh "$TARGET:$APP_DIR/"
+        run: |
+          scp deploy/docker-compose.prod.yml deploy/Caddyfile deploy/deploy.sh \
+            deploy/monitoring-jobs.sh "$TARGET:$APP_DIR/"
+          # Prometheus config + alert rules and the Grafana dashboards (Phase 9)
+          scp -r monitoring "$TARGET:$APP_DIR/"
 
       - name: Deploy on the server (pull, switch, verify, automatic rollback)
         env:

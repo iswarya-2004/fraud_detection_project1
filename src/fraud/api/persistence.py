@@ -16,6 +16,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from fraud.api.metrics import PERSIST_FAILURES
 from fraud.db.models import Prediction, Transaction
 from fraud.db.repository import save_scored
 
@@ -36,6 +37,7 @@ def persist_scored(
         with factory() as session:
             save_scored(session, records)
     except Exception as exc:
+        PERSIST_FAILURES.inc(len(records))
         logger.error(
             "persist_failed_using_fallback",
             extra={

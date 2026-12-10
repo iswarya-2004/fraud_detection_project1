@@ -185,6 +185,95 @@ def test_monitoring_page_when_empty(dashboard_api) -> None:
     assert any("No predictions" in i.value for i in at.info)
 
 
+def _save_reports(settings) -> None:
+    from datetime import datetime
+
+    from api_support import db_session
+    from fraud.db.models import MonitoringReport
+    from fraud.monitoring.performance import week_metrics
+    from test_performance import _week
+
+    feature = {"method": "wasserstein_normed", "threshold": 0.1, "reference": {}, "current": {}}
+    drift = {
+        "n_reference": 5000,
+        "n_current": 1200,
+        "min_rows": 1000,
+        "status": "alert",
+        "n_features": 2,
+        "n_drifted": 1,
+        "share_drifted": 0.5,
+        "dataset_drift": True,
+        "drifted_features": ["amt"],
+        "features": [
+            {**feature, "feature": "amt", "statistic": 0.4, "drifted": True},
+            {**feature, "feature": "age", "statistic": 0.02, "drifted": False},
+        ],
+        "prediction": {
+            "score_statistic": 0.05,
+            "score_drifted": False,
+            "flag_rate": 0.012,
+            "reference_flag_rate": 0.0057,
+            "previous_flag_rate": 0.01,
+            "flag_rate_ratio_prev": 1.2,
+        },
+        "reference_model_version": "6",
+        "current_model_versions": ["7"],
+        "version_mismatch": True,
+    }
+    week = {"week_start": "2026-01-05", "status": "ok", **week_metrics(_week())}
+    performance = {
+        "label_delay_days": 30,
+        "min_frauds": 5,
+        "recall_alert_below": 0.7,
+        "weeks": [
+            week,
+            {"week_start": "2026-02-02", "status": "pending", "scored": 10, "labelled": 0},
+        ],
+        "latest_mature_week": week,
+        "status": "ok",
+    }
+    with db_session(settings) as s:
+        for kind, summary in (("drift", drift), ("performance", performance)):
+            s.add(
+                MonitoringReport(
+                    kind=kind,
+                    window_start=datetime(2026, 1, 1),
+                    window_end=datetime(2026, 1, 8),
+                    status=summary["status"],
+                    summary=summary,
+                )
+            )
+        s.commit()
+
+
+def test_monitoring_page_shows_weekly_reports(dashboard_api, settings) -> None:
+    from test_reports import add_prediction
+
+    add_prediction(settings, 0.02, "approve")
+    assert dashboard_api.latest_report("drift") is None  # 404 = "not run yet", not an error
+    _save_reports(settings)
+    assert dashboard_api.latest_report("drift")["status"] == "alert"
+
+    at = run_page(DASHBOARD / "pages" / "3_Monitoring.py")
+    assert not at.exception, at.exception
+    values = {m.label: m.value for m in at.metric}
+    assert values["Features drifted"] == "1 / 2"
+    assert values["Flag rate vs previous window"] == "1.20x"
+    warnings = " ".join(w.value for w in at.warning)
+    assert "Drift alert" in warnings and "rebuild the reference" in warnings
+    table = at.dataframe[0].value
+    assert list(table["status"]) == ["ok", "pending"] and table["recall"].iloc[0] == 0.75
+
+
+def test_monitoring_page_before_the_jobs_ran(dashboard_api, settings) -> None:
+    from test_reports import add_prediction
+
+    add_prediction(settings, 0.02, "approve")
+    at = run_page(DASHBOARD / "pages" / "3_Monitoring.py")
+    infos = " ".join(i.value for i in at.info)
+    assert "No drift report yet" in infos and "No performance report yet" in infos
+
+
 def test_pages_explain_an_unreachable_api(monkeypatch) -> None:
     def refuse(request):
         raise httpx.ConnectError("refused")

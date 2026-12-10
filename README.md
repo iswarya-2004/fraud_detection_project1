@@ -2,8 +2,8 @@
 
 A production-oriented machine learning project that **scores card transactions for fraud risk**, explains each score, and is designed to be monitored and retrained as fraud patterns change.
 
-> **Project status: Phase 8 (Deployment) built and rehearsed locally; waiting for a real server.** Phase 7 CI/CD written and rehearsed; its first run on GitHub is pending.
-> A tuned LightGBM pipeline is registered in MLflow as `fraud-detector@champion` and served by a FastAPI service. The service returns a risk score, a decision (approve / review / block) and the top 5 SHAP reasons, and stores every prediction and label in PostgreSQL. A Streamlit dashboard (score + SHAP waterfall, review queue, monitoring) uses only the API ([`docs/dashboard.md`](docs/dashboard.md)). All four services (PostgreSQL, MLflow, API, dashboard) start with one `docker compose up` and pass an end-to-end smoke test ([`docs/containers.md`](docs/containers.md)). This is a **local** stack, not a production deployment. CI runs lint, tests against real Postgres, a model quality gate and the smoke test on every pull request; CD pushes SHA-tagged images to GHCR after CI passes on `main` ([`docs/cicd.md`](docs/cicd.md)). Deployment to a single Ubuntu server is ready: Caddy HTTPS, a firewalled server, deploy-by-SHA with verification and automatic rollback ([`docs/deployment.md`](docs/deployment.md)). It has been rehearsed on this laptop only; **no public server exists yet**. Drift monitoring is not built yet. The latency target (p95 < 100 ms) is **not met** (p95 125 ms in the container); see [`docs/containers.md`](docs/containers.md#6-measured-numbers). Every feature below is marked as either ✅ **Done** or 🔜 **Planned**. See [Project Status](#10-project-status).
+> **Project status: Phase 9 (Monitoring) built and rehearsed locally.** Phase 8 deployment is ready but no real server exists yet.
+> A tuned LightGBM pipeline is registered in MLflow as `fraud-detector@champion` and served by a FastAPI service. The service returns a risk score, a decision (approve / review / block) and the top 5 SHAP reasons, and stores every prediction and label in PostgreSQL. A Streamlit dashboard (score + SHAP waterfall, review queue, monitoring) uses only the API ([`docs/dashboard.md`](docs/dashboard.md)). All four services (PostgreSQL, MLflow, API, dashboard) start with one `docker compose up` and pass an end-to-end smoke test ([`docs/containers.md`](docs/containers.md)). This is a **local** stack, not a production deployment. CI runs lint, tests against real Postgres, a model quality gate and the smoke test on every pull request; CD pushes SHA-tagged images to GHCR after CI passes on `main` ([`docs/cicd.md`](docs/cicd.md)). Deployment to a single Ubuntu server is ready: Caddy HTTPS, a firewalled server, deploy-by-SHA with verification and automatic rollback ([`docs/deployment.md`](docs/deployment.md)). It has been rehearsed on this laptop only; **no public server exists yet**. Monitoring (Phase 9): Prometheus + Grafana for live service metrics, weekly drift and delayed-label performance reports, 11 unit-tested alert rules and a runbook ([`docs/monitoring.md`](docs/monitoring.md)). It has been rehearsed with replayed real traffic, but alerts are not delivered to anyone yet. A rehearsal found that batch scoring loses card history above ~130 cards per request ([monitoring.md §7.1](docs/monitoring.md#71-batch-scoring-loses-card-history-bug-since-phase-4-found-in-this-phase)). The latency target (p95 < 100 ms) is **not met** (p95 125 ms in the container); see [`docs/containers.md`](docs/containers.md#6-measured-numbers). Every feature below is marked as either ✅ **Done** or 🔜 **Planned**. See [Project Status](#10-project-status).
 
 ---
 
@@ -123,7 +123,7 @@ The stack follows the project guide. A tool is marked ✅ only once it is instal
 | Explainability | SHAP | ✅ In use |
 | Serving & storage | FastAPI, Pydantic, PostgreSQL (Docker), SQLAlchemy, Alembic | ✅ In use (local) |
 | Dashboard | Streamlit, Plotly | ✅ In use (local) |
-| Monitoring | Evidently (Prometheus/Grafana optional) | 🔜 Planned |
+| Monitoring | Prometheus, Grafana, prometheus-client; drift statistics with SciPy (Evidently does not import with pandas 3, see [monitoring.md §3](docs/monitoring.md#3-drift-step-92)) | ✅ In use (local) |
 | Delivery | Docker, Docker Compose | ✅ In use (local) |
 | Deployment | Ubuntu VM, Caddy (automatic HTTPS), DuckDNS, SSH from GitHub Actions | ✅ Built, rehearsed locally (no server yet) |
 | CI/CD | GitHub Actions, GitHub Container Registry (GHCR) | ✅ Written (Phase 7) |
@@ -142,7 +142,7 @@ fraud-detection/
 │   ├── raw/                  # fraudTrain.csv, fraudTest.csv: never modified
 │   ├── interim/              # train/valid/test.parquet (time-based split)
 │   ├── processed/            # cleaned splits + point-in-time history features
-│   └── reference/            # reference data for drift monitoring (later)
+│   └── reference/            # drift reference (python -m fraud.monitoring.reference)
 ├── docs/
 │   ├── problem.md            # Problem framing: business goal, ML task, metrics, constraints
 │   ├── data_card.md          # Source, licence, SHA-256, stats, known biases, splits
@@ -196,7 +196,11 @@ fraud-detection/
 │       │   ├── repository.py # Velocity query, inserts, feedback
 │       │   └── seed.py       # Load historical transactions as card history
 │       ├── monitoring/
-│       │   └── summary.py    # Service summary behind the monitoring page
+│       │   ├── summary.py    # Service summary behind the monitoring page
+│       │   ├── reference.py  # Phase 9: drift reference (validation period + champion scores)
+│       │   ├── drift.py      # Wasserstein / Jensen-Shannon drift, prediction drift
+│       │   ├── performance.py # Weekly precision/recall from delayed labels
+│       │   └── jobs.py       # python -m fraud.monitoring.jobs all (weekly)
 │       ├── dashboard/
 │       │   ├── Home.py       # streamlit run src/fraud/dashboard/Home.py
 │       │   ├── pages/        # 1_Score, 2_Review_Queue, 3_Monitoring
@@ -238,6 +242,9 @@ fraud-detection/
 │   ├── test_postgres_integration.py  # Real Postgres: migrations, rows, feedback (opt-in)
 │   ├── test_seed.py          # History seeding
 │   ├── test_reports.py       # Review-queue + monitoring endpoints, summary maths
+│   ├── test_drift.py         # Drift statistics and report rules
+│   ├── test_performance.py   # Delayed-label rules (maturity, unknown flags, alert)
+│   ├── test_monitoring.py    # API -> stored features -> jobs -> reports -> /metrics
 │   ├── test_dashboard.py     # Client<->API contract, charts, every page (AppTest), self-check
 │   ├── test_publish.py       # Registry-to-registry copy keeps threshold, tags and alias
 │   └── test_quality_gate.py  # Card sampling, pass/fail rule, reference update, registration
@@ -262,7 +269,7 @@ This layout comes from the project guide and will be created step by step. It ke
 
 | Path | Purpose | Status |
 |---|---|---|
-| `docs/` | Problem framing, data card, EDA, features, leakage checklist, modelling, model card, API | ✅ Done (runbook later) |
+| `docs/` | Problem framing, data card, EDA, features, leakage checklist, modelling, model card, API, monitoring, runbook | ✅ Done |
 | `configs/` | Model recipe and quality-gate reference (JSON); a general YAML config is still planned | 🟡 Partly |
 | `.github/workflows/` | CI (lint, tests, quality gate, smoke test) and CD (images to GHCR) | ✅ Written (Phase 7) |
 | `data/` | Raw, interim and processed data. **Never committed to Git** | ✅ Folders created and git-ignored |
@@ -274,8 +281,9 @@ This layout comes from the project guide and will be created step by step. It ke
 | `src/fraud/explain/` | Per-prediction explanations | ✅ Done |
 | `src/fraud/api/`, `serving/`, `db/` | Prediction API, serving logic, database layer | ✅ Done (Phase 4) |
 | `src/fraud/dashboard/` | Streamlit analyst dashboard | ✅ Done (Phase 5) |
-| `src/fraud/monitoring/` | Service summary (done); drift and performance reports | 🟡 Drift/performance in Phase 7 |
-| `tests/` | Unit, integration and end-to-end tests | ✅ 179 tests (unit + API + real Postgres) + stack smoke test |
+| `src/fraud/monitoring/` | Service summary, drift and delayed-label performance reports | ✅ Done (Phase 9) |
+| `monitoring/` | Prometheus config + alert rules (with promtool tests), Grafana provisioning + dashboard | ✅ Done (Phase 9) |
+| `tests/` | Unit, integration and end-to-end tests | ✅ 217 tests (unit + API + real Postgres), 87% coverage + stack smoke test |
 | `docker/`, `docker-compose.yml` | Container images and the local stack | ✅ Done (Phase 6) |
 | `pyproject.toml` | Package metadata, plus Ruff and pytest configuration | ✅ Done |
 | `requirements.txt` / `requirements-dev.txt` | Pinned runtime and development dependencies | ✅ Done |
@@ -409,13 +417,13 @@ python scripts/simulate_traffic.py --n 400     # optional: demo traffic so the q
 ### Run everything in Docker (Phase 6)
 
 ```powershell
-docker compose up -d --build --wait            # db, mlflow, api, dashboard
+docker compose up -d --build --wait            # db, mlflow, api, dashboard, prometheus, grafana
 python -m fraud.training.publish --check       # first run only: copy the model into the stack's registry
 docker compose restart api
 python scripts/smoke_test.py                   # end-to-end check; exit code 0 = all passed
 ```
 
-Same URLs as above (API :8000, dashboard :8501, MLflow :5000). Stop the local `uvicorn` / `streamlit` first, because they use the same ports. Details, measured sizes and known limitations: [`docs/containers.md`](docs/containers.md).
+Same URLs as above (API :8000, dashboard :8501, MLflow :5000), plus Grafana :3000 and Prometheus :9090 ([`docs/monitoring.md`](docs/monitoring.md)). Stop the local `uvicorn` / `streamlit` first, because they use the same ports. Details, measured sizes and known limitations: [`docs/containers.md`](docs/containers.md).
 
 ### Adding or updating a dependency
 
@@ -569,6 +577,10 @@ These go beyond the current scope or will be added in later phases.
 | 8.1 | `deploy/bootstrap.sh`: updates, Docker, non-root deploy user, key-only SSH, ufw 22/80/443, fail2ban (tested on fresh Ubuntu 24.04, idempotent) |
 | 8.2 | Production Compose + Caddy: automatic HTTPS, dashboard behind a password, only Caddy public; amd64 + arm64 images |
 | 8.3 | `deploy.sh` + `deploy.yml`: deploy by SHA, verify through HTTPS, automatic rollback (rehearsed: bad version rolled back in 43 s) |
+| 9.1 | Prometheus metrics at `/metrics` (route templates, multi-worker), Prometheus + Grafana in both stacks, provisioned dashboard |
+| 9.2 | Drift reference + weekly drift job (data + prediction drift); backtest: alert fires every test week on seasonal card activity while recall stayed ≥ 0.92 |
+| 9.3 | Weekly performance from delayed labels (maturity, unknown flags); matches an independent SQL check exactly |
+| 9.4 | 11 alert rules with promtool unit tests in CI, [runbook](docs/runbook.md); rehearsed: drift, flag-rate, degraded-scoring and storage alerts fired |
 | — | Project README (this file) |
 
 ### 🔜 Next up
@@ -579,13 +591,15 @@ These go beyond the current scope or will be added in later phases.
 | 0.3 | Practise the GitHub branch and pull-request workflow (repo is connected) |
 | 7.x | First CI/CD run on GitHub; protect `main` with required checks ([cicd.md §4](docs/cicd.md#4-one-time-repository-setting-github-web-ui)) |
 | 8.x | Create the server and go live ([deployment.md §2–5](docs/deployment.md#2-step-81-get-a-server)): VM, DuckDNS, `.env`, publish model, first deploy, GitHub environment |
+| — | Fix batch scoring losing card history above ~130 cards ([monitoring.md §7.1](docs/monitoring.md#71-batch-scoring-loses-card-history-bug-since-phase-4-found-in-this-phase)) |
+| — | Deliver alerts (Alertmanager → e-mail/Slack); refine the drift rule on validation data |
 | — | Meet NFR-1 latency: vectorise `add_velocity` (container p95 is 125 ms; [containers.md §6](docs/containers.md#6-measured-numbers)) |
 | — | Slimmer API image: separate serving dependencies ([containers.md §3](docs/containers.md#3-the-images)) |
 | — | Score calibration on a separate recent window (see [model card](docs/model_card.md)) |
 
 ### Not started
 
-Drift and performance monitoring (Phase 9), retraining, database backups.
+Retraining (Phase 10), database backups.
 
 ---
 

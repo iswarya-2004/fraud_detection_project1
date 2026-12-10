@@ -8,14 +8,20 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import SQLAlchemyError
 
 from fraud.api.deps import SessionFactoryDep, require_api_key
-from fraud.api.schemas import Decision, MonitoringSummary, PredictionList, PredictionRecord
-from fraud.db.repository import list_predictions, monitoring_rows
+from fraud.api.schemas import (
+    Decision,
+    MonitoringReportOut,
+    MonitoringSummary,
+    PredictionList,
+    PredictionRecord,
+)
+from fraud.db.repository import latest_report, list_predictions, monitoring_rows, report_to_dict
 from fraud.monitoring.summary import summarize
 
 logger = logging.getLogger("fraud.api.reports")
@@ -72,6 +78,30 @@ def monitoring_summary(
     try:
         with factory() as session:
             df = monitoring_rows(session, since)
+            drift = latest_report(session, "drift")
     except SQLAlchemyError as exc:
         raise _db_unavailable(exc) from exc
-    return MonitoringSummary(**summarize(df, since, until))
+    summary = summarize(df, since, until)
+    if drift is not None:
+        summary["drift"] = {
+            "created_at": drift.created_at,
+            "status": drift.status,
+            "share_drifted": drift.summary.get("share_drifted"),
+            "drifted_features": drift.summary.get("drifted_features", []),
+        }
+    return MonitoringSummary(**summary)
+
+
+@router.get("/monitoring/reports/latest", response_model=MonitoringReportOut)
+def latest_monitoring_report(
+    factory: SessionFactoryDep, kind: Literal["drift", "performance"]
+) -> MonitoringReportOut:
+    """The latest drift or performance report written by the batch jobs (Phase 9)."""
+    try:
+        with factory() as session:
+            report = latest_report(session, kind)
+    except SQLAlchemyError as exc:
+        raise _db_unavailable(exc) from exc
+    if report is None:
+        raise HTTPException(404, f"No {kind} report yet: run python -m fraud.monitoring.jobs")
+    return MonitoringReportOut(**report_to_dict(report))

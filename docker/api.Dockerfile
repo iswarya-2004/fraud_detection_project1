@@ -30,11 +30,15 @@ COPY pyproject.toml README.md alembic.ini ./
 COPY migrations/ migrations/
 COPY src/ src/
 RUN pip install --no-cache-dir --no-deps -e . \
-    && mkdir -p /app/logs && chown appuser /app/logs
+    && mkdir -p /app/logs /tmp/prometheus-metrics \
+    && chown appuser /app/logs /tmp/prometheus-metrics
 
+# PROMETHEUS_MULTIPROC_DIR (Step 9.1): with several uvicorn workers, each process writes
+# its metrics to files here and /metrics adds them up (src/fraud/api/metrics.py).
 ENV PYTHONUNBUFFERED=1 \
     MLFLOW_DISABLE_AGENT_HINT=1 \
-    API_WORKERS=2
+    API_WORKERS=2 \
+    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus-metrics
 USER appuser
 EXPOSE 8000
 
@@ -42,6 +46,8 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live', timeout=4)"
 
-# Migrations first, then the server. `exec` makes uvicorn PID 1, so `docker stop`
+# Old metric files are deleted first: after a restart counters must start from zero
+# (Prometheus understands counter resets), not mix in files of dead processes.
+# Then migrations, then the server. `exec` makes uvicorn PID 1, so `docker stop`
 # reaches it directly and it shuts down cleanly.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn fraud.api.main:create_app --factory --host 0.0.0.0 --port 8000 --workers ${API_WORKERS}"]
+CMD ["sh", "-c", "rm -rf \"$PROMETHEUS_MULTIPROC_DIR\"/* && alembic upgrade head && exec uvicorn fraud.api.main:create_app --factory --host 0.0.0.0 --port 8000 --workers ${API_WORKERS}"]

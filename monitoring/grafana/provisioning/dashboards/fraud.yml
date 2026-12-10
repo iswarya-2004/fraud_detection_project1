@@ -1,0 +1,11 @@
+# Load every dashboard JSON in /var/lib/grafana/dashboards (mounted from
+# monitoring/grafana/dashboards). Dashboards live in Git, reviewed like code; edits made
+# in the UI are not saved back (allowUiUpdates: false), so Git stays the source of truth.
+apiVersion: 1
+providers:
+  - name: fraud-detection
+    folder: Fraud detection
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

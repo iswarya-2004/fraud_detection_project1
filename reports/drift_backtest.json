@@ -1,0 +1,551 @@
+{
+  "reference": {
+    "model_name": "fraud-detector",
+    "model_version": "1",
+    "threshold": 0.404119,
+    "features": [
+      "amt",
+      "hour",
+      "is_night",
+      "age",
+      "txn_count_24h",
+      "amt_sum_24h",
+      "amt_to_card_mean_ratio",
+      "hours_since_prev_txn",
+      "category"
+    ],
+    "categorical": [
+      "category"
+    ],
+    "rows": 50000,
+    "period": [
+      "2020-06-21T12:15:37",
+      "2020-10-03T00:56:33"
+    ],
+    "created_at": "2026-12-06T12:43:28+00:00",
+    "split": "valid"
+  },
+  "noise": [
+    {
+      "window_rows": 200,
+      "runs": 50,
+      "share_with_any_drifted_feature": 0.92,
+      "share_with_dataset_drift_alert": 0.48,
+      "max_numeric_statistic": 0.2252,
+      "max_categorical_statistic": 0.1611
+    },
+    {
+      "window_rows": 500,
+      "runs": 50,
+      "share_with_any_drifted_feature": 0.3,
+      "share_with_dataset_drift_alert": 0.02,
+      "max_numeric_statistic": 0.1571,
+      "max_categorical_statistic": 0.0923
+    },
+    {
+      "window_rows": 1000,
+      "runs": 50,
+      "share_with_any_drifted_feature": 0.08,
+      "share_with_dataset_drift_alert": 0.0,
+      "max_numeric_statistic": 0.1948,
+      "max_categorical_statistic": 0.0594
+    },
+    {
+      "window_rows": 5000,
+      "runs": 50,
+      "share_with_any_drifted_feature": 0.0,
+      "share_with_dataset_drift_alert": 0.0,
+      "max_numeric_statistic": 0.0579,
+      "max_categorical_statistic": 0.0342
+    },
+    {
+      "window_rows": 20000,
+      "runs": 50,
+      "share_with_any_drifted_feature": 0.0,
+      "share_with_dataset_drift_alert": 0.0,
+      "max_numeric_statistic": 0.033,
+      "max_categorical_statistic": 0.0153
+    }
+  ],
+  "reference_flag_rate": 0.00574,
+  "test_weeks": [
+    {
+      "week_start": "2020-09-28",
+      "rows": 4622,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.032,
+        "hour": 0.0112,
+        "is_night": 0.0099,
+        "age": 0.0318,
+        "txn_count_24h": 0.3503,
+        "amt_sum_24h": 0.1495,
+        "amt_to_card_mean_ratio": 0.0241,
+        "hours_since_prev_txn": 0.1889,
+        "category": 0.0286
+      },
+      "score_statistic": 0.09,
+      "flag_rate": 0.01233,
+      "flag_rate_ratio_prev": null,
+      "status": "alert",
+      "frauds": 54,
+      "recall": 1.0,
+      "precision": 0.9474,
+      "pr_auc": 0.9993
+    },
+    {
+      "week_start": "2020-10-05",
+      "rows": 15928,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0102,
+        "hour": 0.016,
+        "is_night": 0.0101,
+        "age": 0.0141,
+        "txn_count_24h": 0.2345,
+        "amt_sum_24h": 0.1115,
+        "amt_to_card_mean_ratio": 0.0116,
+        "hours_since_prev_txn": 0.1301,
+        "category": 0.0145
+      },
+      "score_statistic": 0.0262,
+      "flag_rate": 0.00735,
+      "flag_rate_ratio_prev": 0.596,
+      "status": "alert",
+      "frauds": 100,
+      "recall": 0.93,
+      "precision": 0.7949,
+      "pr_auc": 0.9602
+    },
+    {
+      "week_start": "2020-10-12",
+      "rows": 15972,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0229,
+        "hour": 0.0136,
+        "is_night": 0.0074,
+        "age": 0.0097,
+        "txn_count_24h": 0.2195,
+        "amt_sum_24h": 0.1047,
+        "amt_to_card_mean_ratio": 0.0267,
+        "hours_since_prev_txn": 0.1296,
+        "category": 0.0178
+      },
+      "score_statistic": 0.0369,
+      "flag_rate": 0.00826,
+      "flag_rate_ratio_prev": 1.125,
+      "status": "alert",
+      "frauds": 116,
+      "recall": 0.9655,
+      "precision": 0.8485,
+      "pr_auc": 0.9813
+    },
+    {
+      "week_start": "2020-10-19",
+      "rows": 15888,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0224,
+        "hour": 0.0054,
+        "is_night": 0.0009,
+        "age": 0.0137,
+        "txn_count_24h": 0.244,
+        "amt_sum_24h": 0.132,
+        "amt_to_card_mean_ratio": 0.0188,
+        "hours_since_prev_txn": 0.1353,
+        "category": 0.0159
+      },
+      "score_statistic": 0.0072,
+      "flag_rate": 0.00497,
+      "flag_rate_ratio_prev": 0.602,
+      "status": "alert",
+      "frauds": 65,
+      "recall": 0.9692,
+      "precision": 0.7975,
+      "pr_auc": 0.9879
+    },
+    {
+      "week_start": "2020-10-26",
+      "rows": 15993,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.019,
+        "hour": 0.011,
+        "is_night": 0.0144,
+        "age": 0.0167,
+        "txn_count_24h": 0.2269,
+        "amt_sum_24h": 0.1171,
+        "amt_to_card_mean_ratio": 0.0175,
+        "hours_since_prev_txn": 0.1326,
+        "category": 0.0133
+      },
+      "score_statistic": 0.0145,
+      "flag_rate": 0.0045,
+      "flag_rate_ratio_prev": 0.905,
+      "status": "alert",
+      "frauds": 53,
+      "recall": 0.9434,
+      "precision": 0.6944,
+      "pr_auc": 0.9627
+    },
+    {
+      "week_start": "2020-11-02",
+      "rows": 15867,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0107,
+        "hour": 0.0068,
+        "is_night": 0.0056,
+        "age": 0.018,
+        "txn_count_24h": 0.2285,
+        "amt_sum_24h": 0.1253,
+        "amt_to_card_mean_ratio": 0.01,
+        "hours_since_prev_txn": 0.1374,
+        "category": 0.0136
+      },
+      "score_statistic": 0.0021,
+      "flag_rate": 0.00561,
+      "flag_rate_ratio_prev": 1.246,
+      "status": "alert",
+      "frauds": 72,
+      "recall": 0.9167,
+      "precision": 0.7416,
+      "pr_auc": 0.9306
+    },
+    {
+      "week_start": "2020-11-09",
+      "rows": 16102,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0108,
+        "hour": 0.0075,
+        "is_night": 0.0016,
+        "age": 0.0206,
+        "txn_count_24h": 0.2121,
+        "amt_sum_24h": 0.1359,
+        "amt_to_card_mean_ratio": 0.0126,
+        "hours_since_prev_txn": 0.1199,
+        "category": 0.015
+      },
+      "score_statistic": 0.0186,
+      "flag_rate": 0.00429,
+      "flag_rate_ratio_prev": 0.764,
+      "status": "alert",
+      "frauds": 56,
+      "recall": 1.0,
+      "precision": 0.8116,
+      "pr_auc": 0.9914
+    },
+    {
+      "week_start": "2020-11-16",
+      "rows": 15754,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0102,
+        "hour": 0.0076,
+        "is_night": 0.0097,
+        "age": 0.0144,
+        "txn_count_24h": 0.2324,
+        "amt_sum_24h": 0.1305,
+        "amt_to_card_mean_ratio": 0.0077,
+        "hours_since_prev_txn": 0.1415,
+        "category": 0.0126
+      },
+      "score_statistic": 0.0083,
+      "flag_rate": 0.00495,
+      "flag_rate_ratio_prev": 1.155,
+      "status": "alert",
+      "frauds": 61,
+      "recall": 0.9672,
+      "precision": 0.7564,
+      "pr_auc": 0.978
+    },
+    {
+      "week_start": "2020-11-23",
+      "rows": 15666,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0351,
+        "hour": 0.0114,
+        "is_night": 0.0154,
+        "age": 0.0275,
+        "txn_count_24h": 0.2578,
+        "amt_sum_24h": 0.1281,
+        "amt_to_card_mean_ratio": 0.0312,
+        "hours_since_prev_txn": 0.1455,
+        "category": 0.0156
+      },
+      "score_statistic": 0.0153,
+      "flag_rate": 0.0067,
+      "flag_rate_ratio_prev": 1.354,
+      "status": "alert",
+      "frauds": 89,
+      "recall": 0.9888,
+      "precision": 0.8381,
+      "pr_auc": 0.988
+    },
+    {
+      "week_start": "2020-11-30",
+      "rows": 31856,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0124,
+        "hour": 0.0084,
+        "is_night": 0.0058,
+        "age": 0.0179,
+        "txn_count_24h": 0.8166,
+        "amt_sum_24h": 0.3801,
+        "amt_to_card_mean_ratio": 0.0122,
+        "hours_since_prev_txn": 0.2747,
+        "category": 0.0103
+      },
+      "score_statistic": 0.038,
+      "flag_rate": 0.00304,
+      "flag_rate_ratio_prev": 0.454,
+      "status": "alert",
+      "frauds": 71,
+      "recall": 0.9437,
+      "precision": 0.6907,
+      "pr_auc": 0.9599
+    },
+    {
+      "week_start": "2020-12-07",
+      "rows": 31929,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0085,
+        "hour": 0.01,
+        "is_night": 0.0038,
+        "age": 0.0165,
+        "txn_count_24h": 0.9202,
+        "amt_sum_24h": 0.4644,
+        "amt_to_card_mean_ratio": 0.0072,
+        "hours_since_prev_txn": 0.2928,
+        "category": 0.0086
+      },
+      "score_statistic": 0.0214,
+      "flag_rate": 0.00413,
+      "flag_rate_ratio_prev": 1.358,
+      "status": "alert",
+      "frauds": 107,
+      "recall": 0.9533,
+      "precision": 0.7727,
+      "pr_auc": 0.9598
+    },
+    {
+      "week_start": "2020-12-14",
+      "rows": 31858,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0218,
+        "hour": 0.0048,
+        "is_night": 0.0022,
+        "age": 0.0178,
+        "txn_count_24h": 0.9307,
+        "amt_sum_24h": 0.4848,
+        "amt_to_card_mean_ratio": 0.0181,
+        "hours_since_prev_txn": 0.2904,
+        "category": 0.011
+      },
+      "score_statistic": 0.0376,
+      "flag_rate": 0.00304,
+      "flag_rate_ratio_prev": 0.736,
+      "status": "alert",
+      "frauds": 63,
+      "recall": 0.9683,
+      "precision": 0.6289,
+      "pr_auc": 0.9759
+    },
+    {
+      "week_start": "2020-12-21",
+      "rows": 31504,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0308,
+        "hour": 0.0119,
+        "is_night": 0.0043,
+        "age": 0.0184,
+        "txn_count_24h": 0.8957,
+        "amt_sum_24h": 0.4608,
+        "amt_to_card_mean_ratio": 0.0273,
+        "hours_since_prev_txn": 0.288,
+        "category": 0.0119
+      },
+      "score_statistic": 0.0586,
+      "flag_rate": 0.00149,
+      "flag_rate_ratio_prev": 0.49,
+      "status": "alert",
+      "frauds": 17,
+      "recall": 1.0,
+      "precision": 0.3617,
+      "pr_auc": 1.0
+    },
+    {
+      "week_start": "2020-12-28",
+      "rows": 18921,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "statistics": {
+        "amt": 0.0203,
+        "hour": 0.0062,
+        "is_night": 0.0004,
+        "age": 0.0165,
+        "txn_count_24h": 1.1472,
+        "amt_sum_24h": 0.5334,
+        "amt_to_card_mean_ratio": 0.0168,
+        "hours_since_prev_txn": 0.3186,
+        "category": 0.0184
+      },
+      "score_statistic": 0.0673,
+      "flag_rate": 0.00085,
+      "flag_rate_ratio_prev": 0.567,
+      "status": "alert",
+      "frauds": 0,
+      "recall": null,
+      "precision": 0.0,
+      "pr_auc": null
+    }
+  ],
+  "injected": [
+    {
+      "change": "none (real week)",
+      "rows": 16102,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.3333,
+      "score_statistic": 0.0186,
+      "flag_rate": 0.00429,
+      "status": "alert"
+    },
+    {
+      "change": "amounts x1.2 (input only; history features unchanged)",
+      "rows": 16102,
+      "drifted_features": [
+        "amt",
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.4444,
+      "score_statistic": 0.011,
+      "flag_rate": 0.00633,
+      "status": "alert"
+    },
+    {
+      "change": "amounts x1.5 (input only)",
+      "rows": 16102,
+      "drifted_features": [
+        "amt",
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.4444,
+      "score_statistic": 0.1802,
+      "flag_rate": 0.01863,
+      "status": "alert"
+    },
+    {
+      "change": "30% of transactions moved to 23:00",
+      "rows": 16102,
+      "drifted_features": [
+        "hour",
+        "is_night",
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn"
+      ],
+      "share_drifted": 0.5556,
+      "score_statistic": 0.0129,
+      "flag_rate": 0.00602,
+      "status": "alert"
+    },
+    {
+      "change": "30% of transactions relabelled shopping_net",
+      "rows": 16102,
+      "drifted_features": [
+        "txn_count_24h",
+        "amt_sum_24h",
+        "hours_since_prev_txn",
+        "category"
+      ],
+      "share_drifted": 0.4444,
+      "score_statistic": 0.0219,
+      "flag_rate": 0.0041,
+      "status": "alert"
+    }
+  ]
+}

@@ -1,7 +1,8 @@
-# The whole stack: PostgreSQL, MLflow registry, the API and the dashboard.
+# The whole stack: PostgreSQL, MLflow registry, the API, the dashboard, and (Phase 9)
+# Prometheus + Grafana for monitoring.
 #
 #   docker compose up -d --build        # build images, start everything
-#   docker compose ps                   # all four should become "healthy"
+#   docker compose ps                   # every service should become "healthy"
 #   docker compose logs -f api          # JSON logs
 #   docker compose down                 # stop (add -v to also DELETE all data volumes)
 #   docker compose up -d db             # just the database, for local development
@@ -9,6 +10,11 @@
 # First run only: the registry starts empty, so publish the model, then restart the API:
 #   python -m fraud.training.publish --check     # local registry -> http://127.0.0.1:5000
 #   docker compose restart api
+#
+# Monitoring (Phase 9): Grafana http://127.0.0.1:3000 (user admin, GRAFANA_ADMIN_PASSWORD),
+# Prometheus http://127.0.0.1:9090 (alerts: /alerts). Weekly jobs, from the host venv:
+#   python -m fraud.monitoring.reference          # once per champion model
+#   python -m fraud.monitoring.jobs all
 #
 # Inside this network containers reach each other by SERVICE NAME (db, mlflow, api),
 # never "localhost": inside a container, localhost is the container itself.
@@ -84,7 +90,57 @@ services:
       - "127.0.0.1:8501:8501"
     restart: unless-stopped
 
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - promdata:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # No phoning home: usage statistics, update checks and the news feed are off.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/fraud-overview.json
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
 volumes:
   pgdata:
   mlflowdata:
   apilogs:
+  promdata:
+  grafanadata:

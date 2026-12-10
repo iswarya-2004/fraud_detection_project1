@@ -14,6 +14,8 @@ Design decisions:
 - Labels live in their own `feedback` table: they arrive weeks later from another
   source, and updating `predictions` in place would lose the audit trail.
 - JSON columns become JSONB on PostgreSQL; plain JSON elsewhere (SQLite in unit tests).
+- Phase 9 only ADDS (a nullable column, a new table): old code keeps working against the
+  new schema, so a rollback to the previous image is safe (expand/contract, Phase 8).
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ JSONType = JSON().with_variant(JSONB(), "postgresql")
 
 DECISIONS = ("approve", "review", "block")
 FEEDBACK_SOURCES = ("analyst", "chargeback")
+REPORT_KINDS = ("drift", "performance")
 
 
 class Base(DeclarativeBase):
@@ -99,6 +102,9 @@ class Prediction(Base):
     history_available: Mapped[bool] = mapped_column(Boolean, nullable=False)
     latency_ms: Mapped[float | None] = mapped_column(Float)
     request_id: Mapped[str | None] = mapped_column(Text)
+    # Phase 9: the model's feature values as served ({"amt": 812.5, "category": ...}),
+    # compared with the training-time reference by the drift job. NULL for older rows.
+    features: Mapped[dict | None] = mapped_column(JSONType)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
     )
@@ -128,4 +134,31 @@ class Feedback(Base):
 
     __table_args__ = (
         CheckConstraint("source IN ('analyst', 'chargeback')", name="ck_feedback_source"),
+    )
+
+
+class MonitoringReport(Base):
+    """Phase 9: the result of one drift or performance job run.
+
+    The jobs run in batch (e.g. weekly); the API reads the latest report of each kind for
+    the dashboard and turns its key numbers into Prometheus metrics for alerting.
+    """
+
+    __tablename__ = "monitoring_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    model_version: Mapped[str | None] = mapped_column(Text)
+    # ok | alert | insufficient_data
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    summary: Mapped[dict] = mapped_column(JSONType, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("kind IN ('drift', 'performance')", name="ck_monitoring_reports_kind"),
+        Index("ix_monitoring_reports_kind_created", "kind", "created_at"),
     )
