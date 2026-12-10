@@ -56,6 +56,34 @@ tests:
               summary: "4.762% of API requests fail with 5xx (limit 1%)"
               runbook: "docs/runbook.md#fraudapierrorrate"
 
+  - name: 422 share above 5% for 10 minutes on scoring routes
+    interval: 1m
+    input_series:
+      - series: 'fraud_http_request_duration_seconds_count{route="/v1/predict", method="POST", status="200"}'
+        values: '0+90x30'
+      - series: 'fraud_http_request_duration_seconds_count{route="/v1/predict", method="POST", status="422"}'
+        values: '0+10x30'
+      # a broken health checker or feedback client must not count
+      - series: 'fraud_http_request_duration_seconds_count{route="/v1/feedback/{prediction_id}", method="POST", status="422"}'
+        values: '0+500x30'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: FraudInputRejected, exp_alerts: []}
+      - eval_time: 20m
+        alertname: FraudInputRejected
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "10% of scoring requests rejected as invalid (422)"
+              runbook: "docs/runbook.md#fraudinputrejected"
+
+  - name: a few 422s at low traffic do not page
+    interval: 1m
+    input_series:
+      - series: 'fraud_http_request_duration_seconds_count{route="/v1/predict", method="POST", status="422"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - {eval_time: 25m, alertname: FraudInputRejected, exp_alerts: []}
+
   - name: p95 latency above 100 ms for 10 minutes, with real traffic
     interval: 1m
     input_series:

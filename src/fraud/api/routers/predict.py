@@ -6,7 +6,8 @@ Request flow for POST /v1/predict:
   3. Velocity query: the card's stored history (short DB timeout; if it fails, the
      transaction is scored as a new card and `history_available` is false).
   4. Same feature code as training -> model -> score -> decision -> top-5 SHAP reasons.
-  5. Response sent. THEN a background task stores the transaction and prediction.
+  5. Response sent. THEN background tasks: the shadow model (Phase 10, if configured)
+     scores the same features, and the transaction and prediction are stored.
 
 Endpoints are plain `def` (not `async def`): scoring is CPU work and the database
 driver is synchronous, so FastAPI runs them in a thread pool, keeping the event loop
@@ -21,13 +22,23 @@ import uuid
 
 import pandas as pd
 from fastapi import APIRouter, BackgroundTasks, Depends
+from psycopg.errors import QueryCanceled
 from sqlalchemy.orm import Session, sessionmaker
 
 from fraud.api import metrics
-from fraud.api.deps import BundleDep, SessionFactoryDep, SettingsDep, require_api_key
+from fraud.api.breaker import CircuitBreaker
+from fraud.api.deps import (
+    BreakerDep,
+    BundleDep,
+    SessionFactoryDep,
+    SettingsDep,
+    ShadowDep,
+    require_api_key,
+)
 from fraud.api.observability import request_id_var
 from fraud.api.persistence import persist_scored
 from fraud.api.schemas import BatchRequest, BatchResponse, ModelInfo, Prediction, Transaction
+from fraud.api.shadow import score_shadow
 from fraud.db import models
 from fraud.db.repository import HISTORY_COLUMNS, card_history
 from fraud.serving.features import (
@@ -46,8 +57,12 @@ router = APIRouter(tags=["predict"], dependencies=[Depends(require_api_key)])
 
 
 def _history(
-    factory: sessionmaker[Session], txns: list[IncomingTransaction]
+    factory: sessionmaker[Session],
+    txns: list[IncomingTransaction],
+    breaker: CircuitBreaker | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, bool]:
+    if breaker is not None and not breaker.allow():  # database failed moments ago
+        return pd.DataFrame(columns=HISTORY_COLUMNS), empty_prior(), False
     try:
         with factory() as session:
             recent, prior = card_history(
@@ -56,10 +71,23 @@ def _history(
                 since=history_since(txns),
                 until=max(t.trans_time for t in txns),
             )
+        if breaker is not None:
+            breaker.success()
         return recent, prior, True
     except Exception as exc:
         logger.warning("history_unavailable", extra={"error_type": type(exc).__name__})
+        if breaker is not None and _is_connection_error(exc):
+            breaker.failure()
         return pd.DataFrame(columns=HISTORY_COLUMNS), empty_prior(), False
+
+
+def _is_connection_error(exc: Exception) -> bool:
+    """Database unreachable, as opposed to one slow query.
+
+    A statement timeout (PostgreSQL "QueryCanceled") on one busy card must not switch
+    history off for everybody: only other errors open the breaker.
+    """
+    return not isinstance(getattr(exc, "orig", None), QueryCanceled)
 
 
 def _score(
@@ -68,6 +96,8 @@ def _score(
     settings: Settings,
     factory: sessionmaker[Session],
     background: BackgroundTasks,
+    shadow: ModelBundle | None = None,
+    breaker: CircuitBreaker | None = None,
 ) -> list[Prediction]:
     start = time.perf_counter()
     salt = settings.card_hash_salt.get_secret_value()
@@ -81,7 +111,7 @@ def _score(
     ]
 
     t_query = time.perf_counter()
-    recent, prior, history_ok = _history(factory, txns)
+    recent, prior, history_ok = _history(factory, txns, breaker)
     t_features = time.perf_counter()
     frame = add_history_features(request_frame(txns), recent, prior)
     t_model = time.perf_counter()
@@ -153,7 +183,9 @@ def _score(
             )
         )
 
-    background.add_task(persist_scored, factory, records, settings.fallback_log_path)
+    if shadow is not None:  # added first: runs before the rows are stored
+        background.add_task(score_shadow, shadow, frame, records)
+    background.add_task(persist_scored, factory, records, settings.fallback_log_path, breaker)
     logger.info(
         "scored",
         extra={
@@ -175,9 +207,11 @@ def predict(
     bundle: BundleDep,
     settings: SettingsDep,
     factory: SessionFactoryDep,
+    shadow: ShadowDep,
+    breaker: BreakerDep,
 ) -> Prediction:
     """Score one transaction: risk score, decision and the top-5 reasons."""
-    return _score([txn], bundle, settings, factory, background)[0]
+    return _score([txn], bundle, settings, factory, background, shadow, breaker)[0]
 
 
 @router.post("/predict/batch", response_model=BatchResponse)
@@ -187,9 +221,11 @@ def predict_batch(
     bundle: BundleDep,
     settings: SettingsDep,
     factory: SessionFactoryDep,
+    shadow: ShadowDep,
+    breaker: BreakerDep,
 ) -> BatchResponse:
     """Score up to 1,000 transactions in one call (latency_ms is for the whole batch)."""
-    predictions = _score(body.transactions, bundle, settings, factory, background)
+    predictions = _score(body.transactions, bundle, settings, factory, background, shadow, breaker)
     return BatchResponse(count=len(predictions), predictions=predictions)
 
 

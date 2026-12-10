@@ -197,6 +197,6 @@ pytest -m postgres
 - **Latency:** NFR-1 is not met locally (section 6).
 - **History race:** two transactions for the same card arriving within milliseconds may not see each other, because history is written after the response. This is acceptable at this scale; a real system would use a feature store or a streaming update.
 - **Velocity history grows forever.** The summary query stays fast thanks to the covering index; at real scale, `transactions` would be partitioned by month.
-- **The fallback file** (`logs/predictions_fallback.jsonl`) has no replay tool yet.
+- **The fallback file** (`logs/predictions_fallback.jsonl`) is loaded back with `python -m fraud.db.replay_fallback` (Phase 10).
 - **API keys are shared secrets with no roles.** JWT and roles are covered in Project 2.
 - **Local only:** not containerised or deployed yet (Phases 6–7), so this is not production-ready.

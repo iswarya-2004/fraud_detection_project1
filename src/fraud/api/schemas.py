@@ -234,7 +234,7 @@ class MonitoringSummary(BaseModel):
 class MonitoringReportOut(BaseModel):
     """The latest result of a batch monitoring job (drift or performance)."""
 
-    kind: Literal["drift", "performance"]
+    kind: Literal["drift", "performance", "shadow"]
     created_at: datetime
     window_start: datetime
     window_end: datetime

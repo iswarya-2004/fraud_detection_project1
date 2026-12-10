@@ -3,6 +3,7 @@
     python -m fraud.monitoring.jobs drift            # last 7 days vs the reference
     python -m fraud.monitoring.jobs performance      # weekly precision / recall / PR-AUC
     python -m fraud.monitoring.jobs all              # both (what the weekly schedule runs)
+    python -m fraud.monitoring.jobs shadow           # Phase 10: champion vs shadow model
 
 In the containers (dev or server):
 
@@ -25,10 +26,17 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from fraud.db.models import MonitoringReport
-from fraud.db.repository import drift_rows, flag_counts, performance_rows, save_report
+from fraud.db.repository import (
+    drift_rows,
+    flag_counts,
+    performance_rows,
+    save_report,
+    shadow_rows,
+)
 from fraud.monitoring.drift import MIN_ROWS, drift_report
 from fraud.monitoring.performance import LABEL_DELAY_DAYS, MIN_FRAUDS, weekly_performance
 from fraud.monitoring.reference import DEFAULT_PATH, SCORE_COL, load_reference
+from fraud.monitoring.shadow import shadow_report
 
 JOB_STATEMENT_TIMEOUT_MS = 120_000  # batch queries; the API's own limit is 200 ms
 
@@ -110,6 +118,42 @@ def run_performance(
     return save_report(session, report)
 
 
+def run_shadow(
+    session: Session,
+    now: datetime,
+    days: int = 60,
+    label_delay_days: int = LABEL_DELAY_DAYS,
+    min_frauds: int = MIN_FRAUDS,
+) -> MonitoringReport:
+    """Champion vs shadow over the last `days` (long enough to include mature weeks)."""
+    since = now - timedelta(days=days)
+    df = shadow_rows(session, since, now)
+    summary = shadow_report(df, now, label_delay_days=label_delay_days, min_frauds=min_frauds)
+    report = MonitoringReport(
+        kind="shadow",
+        window_start=since,
+        window_end=now,
+        model_version=summary.get("shadow_model_version"),
+        status=summary["status"],
+        summary=summary,
+    )
+    return save_report(session, report)
+
+
+def _print_shadow(r: MonitoringReport) -> None:
+    s = r.summary
+    print(f"shadow [{r.status}] v{s.get('shadow_model_version')}: {s.get('reason', '')}")
+    if "live" in s:
+        print(f"  live: {s['live']}")
+    if "labelled" in s:
+        lab = s["labelled"]
+        print(f"  mature rows {s['mature_rows']:,}, confirmed frauds {lab['confirmed_fraud']}")
+        for who in ("champion", "shadow"):
+            print(f"  {who:9s} {lab[who]}")
+    if "recommendation" in s:
+        print(f"  -> {s['recommendation']}")
+
+
 def _print_drift(r: MonitoringReport) -> None:
     s = r.summary
     print(f"drift [{r.status}] {r.window_start:%Y-%m-%d} .. {r.window_end:%Y-%m-%d}: ", end="")
@@ -149,13 +193,14 @@ def main(argv: list[str] | None = None) -> int:
     from fraud.settings import DatabaseSettings
 
     parser = argparse.ArgumentParser(description="Run the batch monitoring jobs")
-    parser.add_argument("job", choices=["drift", "performance", "all"])
+    parser.add_argument("job", choices=["drift", "performance", "all", "shadow"])
     parser.add_argument("--reference", type=Path, default=DEFAULT_PATH)
     parser.add_argument("--days", type=int, default=7, help="drift window length")
     parser.add_argument("--min-rows", type=int, default=MIN_ROWS)
     parser.add_argument("--weeks", type=int, default=12, help="performance: weeks to report")
     parser.add_argument("--label-delay-days", type=int, default=LABEL_DELAY_DAYS)
     parser.add_argument("--min-frauds", type=int, default=MIN_FRAUDS)
+    parser.add_argument("--shadow-days", type=int, default=60, help="shadow: window length")
     parser.add_argument(
         "--now",
         type=datetime.fromisoformat,
@@ -177,6 +222,12 @@ def main(argv: list[str] | None = None) -> int:
                 _print_performance(
                     run_performance(
                         session, now, args.weeks, args.label_delay_days, args.min_frauds
+                    )
+                )
+            if args.job == "shadow":
+                _print_shadow(
+                    run_shadow(
+                        session, now, args.shadow_days, args.label_delay_days, args.min_frauds
                     )
                 )
     finally:

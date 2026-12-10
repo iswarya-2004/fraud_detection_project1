@@ -209,6 +209,42 @@ def performance_rows(session: Session, since: datetime, until: datetime) -> pd.D
     return pd.DataFrame(session.execute(stmt).all(), columns=PERFORMANCE_COLUMNS)
 
 
+SHADOW_COLUMNS = [
+    "trans_time",
+    "model_version",
+    "score",
+    "decision",
+    "shadow_model_version",
+    "shadow_score",
+    "shadow_decision",
+    "is_fraud",
+]
+
+
+def shadow_rows(session: Session, since: datetime, until: datetime) -> pd.DataFrame:
+    """Predictions WITH a shadow score in [since, until), and their label (if any)."""
+    stmt = (
+        select(
+            Transaction.trans_time,
+            Prediction.model_version,
+            Prediction.score,
+            Prediction.decision,
+            Prediction.shadow_model_version,
+            Prediction.shadow_score,
+            Prediction.shadow_decision,
+            Feedback.is_fraud,
+        )
+        .join(Transaction, Prediction.transaction_id == Transaction.id)
+        .outerjoin(Feedback, Feedback.prediction_id == Prediction.id)
+        .where(
+            Transaction.trans_time >= since,
+            Transaction.trans_time < until,
+            Prediction.shadow_score.is_not(None),
+        )
+    )
+    return pd.DataFrame(session.execute(stmt).all(), columns=SHADOW_COLUMNS)
+
+
 def save_report(session: Session, report: MonitoringReport) -> MonitoringReport:
     session.add(report)
     session.commit()

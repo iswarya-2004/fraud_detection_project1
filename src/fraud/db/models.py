@@ -45,7 +45,7 @@ JSONType = JSON().with_variant(JSONB(), "postgresql")
 
 DECISIONS = ("approve", "review", "block")
 FEEDBACK_SOURCES = ("analyst", "chargeback")
-REPORT_KINDS = ("drift", "performance")
+REPORT_KINDS = ("drift", "performance", "shadow")
 
 
 class Base(DeclarativeBase):
@@ -105,6 +105,11 @@ class Prediction(Base):
     # Phase 9: the model's feature values as served ({"amt": 812.5, "category": ...}),
     # compared with the training-time reference by the drift job. NULL for older rows.
     features: Mapped[dict | None] = mapped_column(JSONType)
+    # Phase 10 shadow mode: what the CHALLENGER would have said about the same features.
+    # Never shown to the caller, never acted on; NULL when no shadow model is configured.
+    shadow_model_version: Mapped[str | None] = mapped_column(Text)
+    shadow_score: Mapped[float | None] = mapped_column(Float)
+    shadow_decision: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
     )
@@ -138,7 +143,7 @@ class Feedback(Base):
 
 
 class MonitoringReport(Base):
-    """Phase 9: the result of one drift or performance job run.
+    """Phase 9: the result of one drift, performance (or, Phase 10, shadow) job run.
 
     The jobs run in batch (e.g. weekly); the API reads the latest report of each kind for
     the dashboard and turns its key numbers into Prometheus metrics for alerting.
@@ -159,6 +164,8 @@ class MonitoringReport(Base):
     summary: Mapped[dict] = mapped_column(JSONType, nullable=False)
 
     __table_args__ = (
-        CheckConstraint("kind IN ('drift', 'performance')", name="ck_monitoring_reports_kind"),
+        CheckConstraint(
+            "kind IN ('drift', 'performance', 'shadow')", name="ck_monitoring_reports_kind"
+        ),
         Index("ix_monitoring_reports_kind_created", "kind", "created_at"),
     )

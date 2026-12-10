@@ -8,12 +8,16 @@ server logs. Stack traces are logged, never returned.
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fraud.api.observability import request_id_var
+
+logger = logging.getLogger("fraud.api.errors")
 
 _CODES = {
     400: "bad_request",
@@ -53,6 +57,16 @@ async def _validation_error(request: Request, exc: RequestValidationError) -> JS
         {"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")}
         for e in exc.errors()
     ]
+    # Logged for FraudInputRejected (runbook): WHICH fields fail, never their values.
+    # Batch row numbers become "*" so 1,000 bad rows give one short line.
+    failed = sorted(
+        {
+            ".".join("*" if isinstance(part, int) else str(part) for part in d["loc"])
+            + f" ({d['type']})"
+            for d in details
+        }
+    )
+    logger.info("validation_error", extra={"path": request.url.path, "failed": failed[:20]})
     return error_response(422, "validation_error", "Invalid request", details=details)
 
 

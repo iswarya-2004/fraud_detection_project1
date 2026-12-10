@@ -47,6 +47,9 @@ class Settings(DatabaseSettings):
     # 0.97 = lowest round threshold with >= 95% precision on the validation set
     # (see docs/api.md). The review threshold comes from the model version's tag.
     block_threshold: float = Field(default=0.97, gt=0, le=1)
+    # Phase 10 shadow mode: also score every request with this alias (e.g. "challenger")
+    # AFTER the response is sent, and store the result. Empty = off.
+    shadow_model_alias: str = ""
 
     log_level: str = "INFO"
     fallback_log_path: Path = PROJECT_ROOT / "logs" / "predictions_fallback.jsonl"

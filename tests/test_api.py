@@ -141,6 +141,20 @@ def test_invalid_input_returns_422_without_echoing_it(client, overrides, field) 
     assert CARD not in r.text  # the card number is never echoed back
 
 
+def test_rejected_fields_are_logged_without_values(client, caplog) -> None:
+    bad = payload(category="crypto", cc_num="4532-0151-1283")
+    body = {"transactions": [bad, payload(), bad]}
+    with caplog.at_level("INFO", logger="fraud.api.errors"):
+        assert client.post("/v1/predict/batch", json=body, headers=HEADERS).status_code == 422
+    (record,) = [r for r in caplog.records if r.getMessage() == "validation_error"]
+    assert record.path == "/v1/predict/batch"
+    assert record.failed == [
+        "body.transactions.*.category (literal_error)",
+        "body.transactions.*.cc_num (string_pattern_mismatch)",
+    ]  # one line for any number of bad rows
+    assert "crypto" not in str(record.__dict__) and "4532" not in str(record.__dict__)
+
+
 def test_missing_field_returns_422(client) -> None:
     body = payload()
     del body["amount"]

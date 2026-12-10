@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Step 9.2-9.3 on the server: run the weekly drift + performance jobs.
+# Step 9.2-9.3 on the server: run the weekly drift + performance (+ Phase 10 shadow) jobs.
 #
 #   bash monitoring-jobs.sh                  # run now (from /srv/fraud-detection)
 #
@@ -28,3 +28,9 @@ echo "== $(date -u +%FT%TZ) monitoring jobs, image $sha"
 IMAGE_TAG="$sha" docker compose -f docker-compose.prod.yml run --rm --no-deps \
 	-v "$PWD/reference:/app/reference:ro" \
 	api python -m fraud.monitoring.jobs all --reference /app/reference/reference.parquet
+
+# Phase 10: while a shadow model runs (SHADOW_MODEL_ALIAS set in .env), compare it too.
+if grep -Eq '^SHADOW_MODEL_ALIAS=.+' .env 2>/dev/null; then
+	IMAGE_TAG="$sha" docker compose -f docker-compose.prod.yml run --rm --no-deps \
+		api python -m fraud.monitoring.jobs shadow
+fi
