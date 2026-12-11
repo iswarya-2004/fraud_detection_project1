@@ -26,7 +26,7 @@ flowchart LR
 |---|---|---|
 | **lint** | `pre-commit run --all-files`: Ruff lint + format, trailing whitespace, YAML/TOML syntax, large files, private keys. Phase 9: `promtool check config` + `promtool test rules` on the alert rules | The same hooks as `git commit`, but they cannot be skipped with `--no-verify`; a broken alert rule fails the build instead of staying silent in production |
 | **test** | All tests with `--cov-fail-under=80`, including the integration tests against a **real PostgreSQL 16** service container | Catches "works on my machine" (Windows laptop vs Linux) and SQLite-vs-Postgres differences (Phase 4 found a foreign-key bug that only Postgres showed) |
-| **gate-and-e2e** | Downloads the real dataset (cached), runs the **model quality gate**, builds the three images, starts the whole Compose stack, runs the **smoke test** | Proves the model is still good AND the containers built from this exact commit work together |
+| **gate-and-e2e** | Downloads the real dataset (cached), runs the **model quality gate**, builds the three images, **scans them with Trivy**, starts the whole Compose stack, runs the **smoke test** | Proves the model is still good AND the containers built from this exact commit work together |
 
 Details worth knowing:
 
@@ -137,6 +137,43 @@ before merging* and *Require status checks to pass*. Select `lint`, `test` and
 `gate-and-e2e` (they appear in the list after CI has run once). Without this, CI only
 *reports* problems. With it, a red pull request cannot be merged.
 
+## 4b. Supply chain: image scan and dependency updates (Phase 11)
+
+**Trivy image scan.** In `gate-and-e2e`, right after the build, each of the three images
+is scanned with a pinned scanner (`aquasec/trivy:0.77.0`, run as a container, not a
+third-party action).
+
+- The build **fails** on a CRITICAL vulnerability that has a fix available.
+- HIGH findings with a fix are **printed** in the log but do not fail the build.
+
+Measured locally on 2026-12-11:
+
+| Image | CRITICAL | HIGH (fix available) | HIGH (no fix yet) |
+|---|---|---|---|
+| api, dashboard, mlflow (each) | 0 | 11: 9 Debian (glibc, OpenSSL, zstd) + 2 Python (`wheel`, `jaraco.context`, vendored inside setuptools) | 47 |
+| `python:3.11-slim` alone (the base) | 0 | the same 11 | 47 |
+
+So **every** finding comes from the official base image. Our own layers add none, and the
+base was already the newest `python:3.11-slim` (2026-11-24). The gate was also tested the
+other way: on the end-of-life `python:3.7-slim` it found 13 fixable CRITICAL findings and
+exited with 1.
+
+Why not fail on HIGH? Most HIGH findings (47) have no fix yet, so failing on them would
+block every pull request with nothing to do about it. The 9 fixable Debian ones could be
+removed with `apt-get upgrade` in each final stage. That is a trade-off: it makes builds
+less reproducible. It is left as a decision for the monthly rescan ([maintenance.md](maintenance.md)).
+
+**Dependabot** ([`.github/dependabot.yml`](../.github/dependabot.yml)) opens weekly pull
+requests for:
+
+- pip packages (minor and patch versions grouped into one PR),
+- the Dockerfiles' base images,
+- GitHub Actions versions.
+
+Every Dependabot PR runs the full CI, including the quality gate and the scan. Merging stays a
+human decision. Note: `requirements.txt` is compiled by `pip-compile`, so a Dependabot bump
+of one pin does not re-resolve the other pins. Check the PR's CI before merging.
+
 ## 5. Known limitations
 
 | Limitation | Effect |
@@ -144,5 +181,6 @@ before merging* and *Require status checks to pass*. Select `lint`, `test` and
 | The gate trains on ~25% of cards | It guards against large regressions only (see table above); the full evaluation in Phase 3 remains the real measurement |
 | The dataset comes from Kaggle at CI time (then cached) | If Kaggle changes access rules, the job fails on a cache miss; add `KAGGLE_USERNAME` / `KAGGLE_KEY` repository secrets |
 | Windows-compiled lock files patched with `sed` in 3 places (2 Dockerfiles, CI) | A new Windows-only dependency would break the Linux build until added to the rules; a cross-platform lock (e.g. `uv pip compile --universal`) would remove the patching |
-| No image vulnerability scan yet | Base-image CVEs (Phase 6) are not blocked; a scanner step (e.g. Trivy) could fail on critical ones |
+| Trivy fails on fixable CRITICAL only | 58 HIGH base-image findings are reported but do not block (§4b) |
+| Base image pinned by tag, not digest | A patched `python:3.11-slim` (same tag) only arrives when the build cache is refreshed; Dependabot ignores Python minor/major tag bumps on purpose (the version must match CI and development) |
 | Deploying is a separate, optional step | CD's `deploy` job hands over to [`deploy.yml`](../.github/workflows/deploy.yml) once a server is configured ([deployment.md](deployment.md)) |

@@ -18,7 +18,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect, select
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.orm import Session
 
 from fraud.api.main import create_app
@@ -156,3 +156,19 @@ def test_score_constraint_is_enforced_by_the_database(migrated) -> None:
         )
         with pytest.raises(IntegrityError):
             s.commit()
+
+
+def test_report_reads_get_a_longer_timeout_than_scoring(migrated) -> None:
+    """Phase 11 bug: the review queue was cancelled by the 200 ms scoring timeout."""
+    from sqlalchemy.exc import OperationalError
+
+    from fraud.api.routers.reports import report_session
+    from fraud.db.session import make_engine, make_session_factory
+
+    factory = make_session_factory(make_engine(URL, statement_timeout_ms=200))
+    with pytest.raises(OperationalError, match="statement timeout"), factory() as s:  # scoring
+        s.execute(text("SELECT pg_sleep(0.3)"))
+    with report_session(factory, 2000) as s:  # report path: the same query succeeds
+        s.execute(text("SELECT pg_sleep(0.3)"))
+    with factory() as s:  # SET LOCAL ended with its transaction: back to the short limit
+        assert s.execute(text("SHOW statement_timeout")).scalar() == "200ms"

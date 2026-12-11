@@ -162,6 +162,23 @@ jobs:
             mlflow.cache-from=type=gha,scope=mlflow
             mlflow.cache-to=type=gha,scope=mlflow,mode=max
 
+      # --- Image vulnerability scan (Trivy, pinned) -------------------------------------
+      # Fails on CRITICAL findings that have a fix; HIGH findings are printed, not failed:
+      # on 2026-12-11 all 58 HIGH came from the python:3.11-slim base image itself (47 with
+      # no Debian fix yet), and our own layers added none (docs/maintenance.md).
+      - name: Scan images for vulnerabilities
+        run: |
+          for img in api dashboard mlflow; do
+            echo "::group::Trivy fraud-detection/$img:local"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
+              aquasec/trivy:0.77.0 image --quiet --scanners vuln \
+              --severity HIGH --ignore-unfixed fraud-detection/$img:local
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
+              aquasec/trivy:0.77.0 image --quiet --scanners vuln \
+              --severity CRITICAL --ignore-unfixed --exit-code 1 fraud-detection/$img:local
+            echo "::endgroup::"
+          done
+
       - name: Start database and model registry
         run: docker compose up -d --wait db mlflow
 

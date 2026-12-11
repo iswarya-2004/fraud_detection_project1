@@ -30,7 +30,11 @@ class DatabaseSettings(BaseSettings):
     )
 
     database_url: str = "postgresql+psycopg://fraud:fraud@127.0.0.1:5433/fraud"
+    # Scoring path: a slow history query must not hold up a payment decision.
     db_statement_timeout_ms: int = Field(default=200, gt=0)
+    # Dashboard/report reads (review queue, weekly summary) scan many rows and are not on
+    # the payment path, so 200 ms would cancel them on a realistic table (Phase 11 fix).
+    db_report_timeout_ms: int = Field(default=5000, gt=0)
 
 
 class Settings(DatabaseSettings):

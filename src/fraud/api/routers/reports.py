@@ -7,13 +7,17 @@ key. One service owns the data and its rules (e.g. card numbers are never return
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
 
-from fraud.api.deps import SessionFactoryDep, require_api_key
+from fraud.api.deps import SessionFactoryDep, SettingsDep, require_api_key
 from fraud.api.schemas import (
     Decision,
     MonitoringReportOut,
@@ -28,6 +32,19 @@ logger = logging.getLogger("fraud.api.reports")
 router = APIRouter(tags=["reports"], dependencies=[Depends(require_api_key)])
 
 
+@contextmanager
+def report_session(factory: sessionmaker[Session], timeout_ms: int) -> Iterator[Session]:
+    """A session whose queries may run up to `timeout_ms` instead of the scoring limit.
+
+    The engine sets the short scoring timeout on every connection. `SET LOCAL` raises it
+    for this transaction only, so the pooled connection goes back with the short limit.
+    """
+    with factory() as session:
+        if session.get_bind().dialect.name == "postgresql":
+            session.execute(text(f"SET LOCAL statement_timeout = {int(timeout_ms)}"))
+        yield session
+
+
 def _db_unavailable(exc: Exception) -> HTTPException:
     logger.error("report_db_error", extra={"error_type": type(exc).__name__})
     return HTTPException(503, "Database unavailable, retry later")
@@ -36,6 +53,7 @@ def _db_unavailable(exc: Exception) -> HTTPException:
 @router.get("/predictions", response_model=PredictionList)
 def predictions(
     factory: SessionFactoryDep,
+    settings: SettingsDep,
     decision: Decision | None = None,
     unlabelled: bool = False,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
@@ -45,7 +63,7 @@ def predictions(
     The review queue is `?decision=review&unlabelled=true`.
     """
     try:
-        with factory() as session:
+        with report_session(factory, settings.db_report_timeout_ms) as session:
             rows = list_predictions(session, decision, unlabelled, limit)
     except SQLAlchemyError as exc:
         raise _db_unavailable(exc) from exc
@@ -70,13 +88,13 @@ def predictions(
 
 @router.get("/monitoring/summary", response_model=MonitoringSummary)
 def monitoring_summary(
-    factory: SessionFactoryDep, days: Annotated[int, Query(ge=1, le=90)] = 7
+    factory: SessionFactoryDep, settings: SettingsDep, days: Annotated[int, Query(ge=1, le=90)] = 7
 ) -> MonitoringSummary:
     """Volume, decisions, score distribution, latency and labels for the last `days`."""
     until = datetime.now(UTC)
     since = until - timedelta(days=days)
     try:
-        with factory() as session:
+        with report_session(factory, settings.db_report_timeout_ms) as session:
             df = monitoring_rows(session, since)
             drift = latest_report(session, "drift")
     except SQLAlchemyError as exc:
@@ -94,11 +112,13 @@ def monitoring_summary(
 
 @router.get("/monitoring/reports/latest", response_model=MonitoringReportOut)
 def latest_monitoring_report(
-    factory: SessionFactoryDep, kind: Literal["drift", "performance", "shadow"]
+    factory: SessionFactoryDep,
+    settings: SettingsDep,
+    kind: Literal["drift", "performance", "shadow"],
 ) -> MonitoringReportOut:
     """The latest drift, performance or shadow report written by the batch jobs."""
     try:
-        with factory() as session:
+        with report_session(factory, settings.db_report_timeout_ms) as session:
             report = latest_report(session, kind)
     except SQLAlchemyError as exc:
         raise _db_unavailable(exc) from exc

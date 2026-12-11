@@ -1,9 +1,11 @@
 # Intelligent Fraud Detection & Risk Prediction System
 
+[![CI](https://github.com/iswarya-2004/fraud_detection_project1/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iswarya-2004/fraud_detection_project1/actions/workflows/ci.yml)
+
 A production-oriented machine learning project that **scores card transactions for fraud risk**, explains each score, and is designed to be monitored and retrained as fraud patterns change.
 
 > **Project status: all 10 phases built and rehearsed locally; Phase 10 (retraining, champion/challenger, shadow mode, game day) is the latest.** Phase 8 deployment is ready but no real server exists yet.
-> A tuned LightGBM pipeline is registered in MLflow as `fraud-detector@champion` and served by a FastAPI service. The service returns a risk score, a decision (approve / review / block) and the top 5 SHAP reasons, and stores every prediction and label in PostgreSQL. A Streamlit dashboard (score + SHAP waterfall, review queue, monitoring) uses only the API ([`docs/dashboard.md`](docs/dashboard.md)). All four services (PostgreSQL, MLflow, API, dashboard) start with one `docker compose up` and pass an end-to-end smoke test ([`docs/containers.md`](docs/containers.md)). This is a **local** stack, not a production deployment. CI runs lint, tests against real Postgres, a model quality gate and the smoke test on every pull request; CD pushes SHA-tagged images to GHCR after CI passes on `main` ([`docs/cicd.md`](docs/cicd.md)). Deployment to a single Ubuntu server is ready: Caddy HTTPS, a firewalled server, deploy-by-SHA with verification and automatic rollback ([`docs/deployment.md`](docs/deployment.md)). It has been rehearsed on this laptop only; **no public server exists yet**. Monitoring (Phase 9): Prometheus + Grafana for live service metrics, weekly drift and delayed-label performance reports, 11 unit-tested alert rules and a runbook ([`docs/monitoring.md`](docs/monitoring.md)). It has been rehearsed with replayed real traffic, but alerts are not delivered to anyone yet. A rehearsal found that batch scoring loses card history above ~130 cards per request ([monitoring.md §7.1](docs/monitoring.md#71-batch-scoring-loses-card-history-bug-since-phase-4-found-in-this-phase)). Retraining (Phase 10): a rolling-window challenger must beat the champion on the same holdout (card-bootstrap PR-AUC gain, cost, recall, workload), can run in shadow mode on live traffic, and is promoted or rolled back by moving a registry alias ([`docs/retraining.md`](docs/retraining.md)). A failure game day of 10 scenarios led to 5 fixes, among them a database circuit breaker and automatic model-load retry ([runbook](docs/runbook.md#game-day-step-103-2026-12-06-and-2026-12-10)). The latency target (p95 < 100 ms) is **not met** (p95 125 ms in the container); see [`docs/containers.md`](docs/containers.md#6-measured-numbers). Every feature below is marked as either ✅ **Done** or 🔜 **Planned**. See [Project Status](#10-project-status).
+> A tuned LightGBM pipeline is registered in MLflow as `fraud-detector@champion` and served by a FastAPI service. The service returns a risk score, a decision (approve / review / block) and the top 5 SHAP reasons, and stores every prediction and label in PostgreSQL. A Streamlit dashboard (score + SHAP waterfall, review queue, monitoring) uses only the API ([`docs/dashboard.md`](docs/dashboard.md)). All four services (PostgreSQL, MLflow, API, dashboard) start with one `docker compose up` and pass an end-to-end smoke test ([`docs/containers.md`](docs/containers.md)). This is a **local** stack, not a production deployment. CI runs lint, tests against real Postgres, a model quality gate and the smoke test on every pull request; CD pushes SHA-tagged images to GHCR after CI passes on `main` ([`docs/cicd.md`](docs/cicd.md)). Deployment to a single Ubuntu server is ready: Caddy HTTPS, a firewalled server, deploy-by-SHA with verification and automatic rollback ([`docs/deployment.md`](docs/deployment.md)). It has been rehearsed on this laptop only; **no public server exists yet**. Monitoring (Phase 9): Prometheus + Grafana for live service metrics, weekly drift and delayed-label performance reports, 12 unit-tested alert rules (11 from Phase 9, 1 from the Phase 10 game day) and a runbook ([`docs/monitoring.md`](docs/monitoring.md)). It has been rehearsed with replayed real traffic, but alerts are not delivered to anyone yet. A rehearsal found that batch scoring loses card history above ~130 cards per request ([monitoring.md §7.1](docs/monitoring.md#71-batch-scoring-loses-card-history-bug-since-phase-4-found-in-this-phase)). Retraining (Phase 10): a rolling-window challenger must beat the champion on the same holdout (card-bootstrap PR-AUC gain, cost, recall, workload), can run in shadow mode on live traffic, and is promoted or rolled back by moving a registry alias ([`docs/retraining.md`](docs/retraining.md)). A failure game day of 10 scenarios led to 5 fixes, among them a database circuit breaker and automatic model-load retry ([runbook](docs/runbook.md#game-day-step-103-2026-12-06-and-2026-12-10)). The latency target (p95 < 100 ms) is **not met** (p95 125 ms in the container); see [`docs/containers.md`](docs/containers.md#6-measured-numbers). Every feature below is marked as either ✅ **Done** or 🔜 **Planned**. See [Project Status](#10-project-status).
 
 ---
 
@@ -136,7 +138,8 @@ The stack follows the project guide. A tool is marked ✅ only once it is instal
 
 ```text
 fraud-detection/
-├── .github/workflows/        # ci.yml (lint, tests, quality gate, smoke test), cd.yml (images → GHCR)
+├── .github/workflows/        # ci.yml (lint, tests, quality gate, Trivy scan, smoke test), cd.yml (images → GHCR)
+├── .github/dependabot.yml    # Weekly update PRs: pip, Docker base images, GitHub Actions
 ├── configs/                  # best_params_lgbm.json (champion recipe), quality_gate.json (CI reference)
 ├── data/                     # NOT committed; only the .gitkeep placeholders are tracked
 │   ├── raw/                  # fraudTrain.csv, fraudTest.csv: never modified
@@ -160,8 +163,10 @@ fraud-detection/
 │   ├── runbook.md            # What to do per alert + the Phase 10 game day results
 │   ├── retraining.md         # Phase 10: retrain, promotion gate, promote/rollback, shadow mode
 │   ├── interview.md          # Phase 10: the project in interview form (real numbers only)
+│   ├── decisions.md          # Phase 11: 12 architecture decision records (ADRs)
+│   ├── maintenance.md        # Phase 11: daily/weekly/monthly/quarterly routine, what is automated
 │   ├── openapi.json          # Exported API contract (python scripts/export_openapi.py)
-│   └── figures/              # Charts generated by the EDA notebook
+│   └── figures/              # EDA charts + Grafana and dashboard screenshots
 ├── notebooks/
 │   └── 01_eda.ipynb          # EDA on the train split only
 ├── src/
@@ -447,6 +452,67 @@ python scripts/smoke_test.py                   # end-to-end check; exit code 0 =
 
 Same URLs as above (API :8000, dashboard :8501, MLflow :5000), plus Grafana :3000 and Prometheus :9090 ([`docs/monitoring.md`](docs/monitoring.md)). Stop the local `uvicorn` / `streamlit` first, because they use the same ports. Details, measured sizes and known limitations: [`docs/containers.md`](docs/containers.md).
 
+### Call the API (examples)
+
+With the stack running (`docker compose up -d --wait`), score one transaction. The key is
+any value from `API_KEYS` in your `.env`; the card number below is made up.
+
+```powershell
+# PowerShell
+$body = @{ cc_num = "4000123412341234"; trans_time = "2021-01-03T23:40:00"; amount = 955.20
+           merchant = "Example Store"; category = "shopping_net"; lat = 40.0; long = -75.0
+           merch_lat = 40.3; merch_long = -75.4; dob = "1978-06-21" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/predict `
+  -Headers @{ "X-API-Key" = "<your key>" } -ContentType "application/json" -Body $body
+```
+
+```bash
+# bash / curl
+curl -s -X POST http://127.0.0.1:8000/v1/predict \
+  -H "X-API-Key: <your key>" -H "Content-Type: application/json" \
+  -d '{"cc_num":"4000123412341234","trans_time":"2021-01-03T23:40:00","amount":955.20,
+       "merchant":"Example Store","category":"shopping_net","lat":40.0,"long":-75.0,
+       "merch_lat":40.3,"merch_long":-75.4,"dob":"1978-06-21"}'
+```
+
+Real response from the champion (2026-12-11, shortened):
+
+```json
+{"score": 0.994847, "decision": "block", "threshold": 0.404119, "block_threshold": 0.97,
+ "model_name": "fraud-detector", "model_version": "1",
+ "top_features": [
+   {"feature": "amt",                  "value": 955.2, "contribution": 10.5568},
+   {"feature": "hours_since_prev_txn", "value": null,  "contribution": 2.3743},
+   {"feature": "txn_count_24h",        "value": 0,     "contribution": 2.1666},
+   {"feature": "is_night",             "value": 1,     "contribution": 1.6751},
+   {"feature": "amt_to_card_mean_ratio","value": 1.0,  "contribution": 1.4579}],
+ "history_available": true, "latency_ms": 300.47}
+```
+
+A $955 online purchase at 23:40 on a card never seen before: blocked. `contribution` is a
+SHAP value in log-odds (positive = raises the risk); the score is a **risk ranking, not a
+probability**. That first call took 300 ms (cold); see the latency note above. A $23.50
+grocery purchase on the same card one minute later scored 0.60 (**review**), because the
+$955 is now in that card's 24-hour history. Other endpoints, the error shape and
+`/docs` (Swagger UI): [`docs/api.md`](docs/api.md), contract in [`docs/openapi.json`](docs/openapi.json).
+
+### Screenshots (local stack, 2026-12-11)
+
+Grafana, live service metrics + weekly batch reports ([monitoring.md](docs/monitoring.md)).
+600 demo transactions were sent just before; the p95 of 268 ms is a freshly started stack
+under a burst, and the weekly row shows the last rehearsal reports:
+
+![Grafana dashboard](docs/figures/grafana_dashboard.png)
+
+Dashboard: review queue (highest risk first, SHAP reasons, one-click label) and the
+monitoring page with a real weekly drift report (5 of 9 features drifted in the week of
+2021-01-18 while recall stayed at 0.95). Its latency chart includes the Dec 10 game day,
+when the database was stopped on purpose:
+
+![Review queue](docs/figures/dashboard_review_queue.png)
+
+![Monitoring page](docs/figures/dashboard_monitoring.png)
+
 ### Adding or updating a dependency
 
 Never edit `requirements*.txt` by hand. Add the package to the matching `.in` file, then regenerate and reinstall:
@@ -623,7 +689,8 @@ These go beyond the current scope or will be added in later phases.
 | 10.2 | Promotion gate (card bootstrap, cost, recall, workload), `promote`/`rollback` via aliases, shadow mode (migration `b7e2c4a91f30`); shadow on 47,522 replayed transactions agreed with the offline gate |
 | 10.3 | Game day, 10 scenarios: 5 fixes (circuit breaker, model-load retry, fallback replay tool, 1 MB body limit, 422 alert) and 2 documented findings (history race, labels for retraining) |
 | 10.4 | README + architecture diagram, [retraining](docs/retraining.md), [runbook game day](docs/runbook.md), [interview notes](docs/interview.md), [`openapi.json`](docs/openapi.json); 247 tests, 85% coverage |
-| 0.2–0.3 | Tools in daily use (Docker Desktop, VS Code, Git); branch + pull-request workflow used for every phase (PRs #2–#8) |
+| 11 | End-of-project checklist: CI badge, API examples, screenshots, [ADRs](docs/decisions.md), [maintenance routine](docs/maintenance.md), Dependabot, Trivy image scan in CI (0 CRITICAL; all HIGH come from the base image), interview answers; fixed report endpoints cancelled by the 200 ms scoring timeout; 252 tests (5 need real Postgres), 86% coverage ([api.md](docs/api.md#bug-found-in-phase-11-report-reads-cancelled-by-the-scoring-timeout)) |
+| 0.2–0.3 | Tools in daily use (Docker Desktop, VS Code, Git); branch + pull-request workflow used for every phase (PRs #2–#9) |
 | — | Project README (this file) |
 
 ### 🔜 Next up
@@ -639,11 +706,12 @@ These go beyond the current scope or will be added in later phases.
 | — | Score calibration on a separate recent window (see [model card](docs/model_card.md)) |
 | — | Scheduled retraining (monthly) with labels exported from the `feedback` table ([retraining.md §5](docs/retraining.md#5-what-is-automated-what-is-not)) |
 | — | History race: write a card's transaction before responding, or a per-card cache ([monitoring.md §7](docs/monitoring.md)) |
+| — | Review-queue index on `(decision, score)`; weekly summary aggregated in SQL (2.2 s on 115k rows today) |
 | — | Model behaviour tests (invariance, directional) and a Locust load test (testing strategy) |
 
 ### Not started
 
-Database backups; a second API replica (a crash costs ~13 s of failed requests, game day 6b).
+Database backups and a restore drill ([maintenance.md](docs/maintenance.md)); a second API replica (a crash costs ~13 s of failed requests, game day 6b).
 
 ---
 
