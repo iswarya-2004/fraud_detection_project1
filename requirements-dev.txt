@@ -60,14 +60,6 @@ click==8.5.1
     # via
     #   -c requirements.txt
     #   pip-tools
-colorama==0.4.6
-    # via
-    #   -c requirements.txt
-    #   build
-    #   colorlog
-    #   ipython
-    #   pytest
-    #   tqdm
 colorlog==6.12.0
     # via optuna
 comm==0.2.3
@@ -311,6 +303,8 @@ pandocfilters==1.5.1
     # via nbconvert
 parso==0.8.7
     # via jedi
+pexpect==4.9.0
+    # via ipython
 pillow==13.0.0
     # via
     #   -c requirements.txt
@@ -342,6 +336,10 @@ protobuf==7.36.2
     #   kagglesdk
 psutil==7.2.2
     # via ipython
+ptyprocess==0.7.0
+    # via
+    #   pexpect
+    #   terminado
 pure-eval==0.2.4
     # via stack-data
 pycparser==3.12
@@ -386,11 +384,6 @@ python-json-logger==4.2.0
     # via jupyter-events
 python-slugify==9.2.0
     # via kaggle
-pywinpty==3.1.2
-    # via
-    #   jupyter-server
-    #   jupyter-server-terminals
-    #   terminado
 pyyaml==6.0.4
     # via
     #   -c requirements.txt
@@ -439,7 +432,7 @@ six==1.17.0
     # via rfc3339-validator
 soupsieve==2.10
     # via beautifulsoup4
-sqlalchemy==2.1.9
+sqlalchemy==2.1.10
     # via
     #   -c requirements.txt
     #   alembic

@@ -59,8 +59,6 @@ cloudpickle==3.1.3
     #   joblib
     #   mlflow-skinny
     #   shap
-colorama==0.4.6
-    # via tqdm
 contourpy==1.3.3
     # via matplotlib
 cryptography==50.0.2
@@ -75,7 +73,7 @@ databricks-sdk==0.171.0
     #   mlflow-tracing
 docker==7.2.0
     # via mlflow
-fastapi==0.165.0
+fastapi==0.165.2
     # via
     #   -r requirements.in
     #   mlflow-skinny
@@ -105,6 +103,8 @@ graphql-core==3.2.14
     #   graphql-relay
 graphql-relay==3.2.0
     # via graphene
+gunicorn==26.2.0
+    # via mlflow
 h11==0.16.0
     # via
     #   httpcore
@@ -197,6 +197,8 @@ numpy==2.4.6
     #   skops
     #   streamlit
     #   xgboost
+nvidia-nccl-cu12==2.32.7
+    # via xgboost
 opentelemetry-api==1.45.2
     # via
     #   fastapi
@@ -224,7 +226,7 @@ packaging==26.4
     #   shap
     #   skops
     #   streamlit
-pandas==3.1.1
+pandas==3.1.2
     # via
     #   -r requirements.in
     #   mlflow
@@ -251,9 +253,9 @@ protobuf==7.36.2
     #   mlflow-tracing
     #   opentelemetry-proto
     #   streamlit
-psycopg==3.3.9
+psycopg==3.3.10
     # via -r requirements.in
-psycopg-binary==3.3.9
+psycopg-binary==3.3.10
     # via psycopg
 pyarrow==26.0.1
     # via
@@ -275,7 +277,7 @@ pydantic==2.14.4
     #   pydantic-settings
 pydantic-core==2.50.5
     # via pydantic
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
     # via -r requirements.in
 pydeck==0.9.3
     # via streamlit
@@ -293,8 +295,6 @@ python-multipart==0.0.34
     # via
     #   mlflow-skinny
     #   streamlit
-pywin32==312
-    # via docker
 pyyaml==6.0.4
     # via mlflow-skinny
 referencing==0.37.0
@@ -338,7 +338,7 @@ slicer==0.0.8
     # via shap
 smmap==5.0.3
     # via gitdb
-sqlalchemy==2.1.9
+sqlalchemy==2.1.10
     # via
     #   -r requirements.in
     #   alembic
@@ -387,22 +387,17 @@ typing-inspection==0.4.5
     #   pydantic
     #   pydantic-settings
 tzdata==2026.6
-    # via
-    #   pandas
-    #   psycopg
-    #   python-dateutil
+    # via python-dateutil
 urllib3==2.8.0
     # via
     #   databricks-sdk
     #   docker
     #   requests
-uvicorn==0.55.0
+uvicorn==0.56.0
     # via
     #   -r requirements.in
     #   mlflow-skinny
     #   streamlit
-waitress==3.0.2
-    # via mlflow
 watchdog==7.1.1
     # via streamlit
 wcwidth==0.9.5
