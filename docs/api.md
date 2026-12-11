@@ -200,3 +200,38 @@ pytest -m postgres
 - **The fallback file** (`logs/predictions_fallback.jsonl`) is loaded back with `python -m fraud.db.replay_fallback` (Phase 10).
 - **API keys are shared secrets with no roles.** JWT and roles are covered in Project 2.
 - **Local only:** not containerised or deployed yet (Phases 6–7), so this is not production-ready.
+
+### Bug found in Phase 11: report reads cancelled by the scoring timeout
+
+While taking the dashboard screenshots, the Review Queue and Monitoring pages showed
+*"Database unavailable, retry later"* with a healthy database.
+
+**Cause.** The engine gives every query a 200 ms `statement_timeout`. That limit is meant
+for the scoring path, so a slow history lookup cannot hold up a payment. The report
+endpoints shared it. With 115,025 stored predictions (105 MB, from the Phase 9/10 replays),
+the review queue scans the whole `predictions` table (there is no index on `decision`):
+
+- 120 ms in `EXPLAIN ANALYZE`,
+- 205–284 ms through the API right after a restart, so Postgres cancelled it.
+
+CI never saw it because its database is almost empty.
+
+**Fix.** `GET /v1/predictions`, `/v1/monitoring/summary` and `/v1/monitoring/reports/latest`
+run `SET LOCAL statement_timeout` = `DB_REPORT_TIMEOUT_MS` (default 5000) for their own
+transaction only. The scoring path keeps 200 ms.
+`test_report_reads_get_a_longer_timeout_than_scoring` (real Postgres) checks three things:
+
+1. `pg_sleep(0.3)` is cancelled on the scoring path.
+2. The same query succeeds in a report session.
+3. The connection is back at 200 ms afterwards.
+
+After the fix, on the same data:
+
+| Endpoint | Before | After |
+|---|---|---|
+| Review queue | 503 | 200 in 0.09–0.19 s (1.1 s cold) |
+| Weekly summary | 503 | 200 in 2.1–2.2 s |
+
+**Still open.** The summary loads a week of rows into pandas, so its time grows with
+traffic. At real volume it should aggregate in SQL. The review queue needs an index on
+`(decision, score)` so it does not scan the table.

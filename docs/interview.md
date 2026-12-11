@@ -58,7 +58,7 @@ production without beating the champion on the same holdout.
 | Shadow mode | 99.88% decision agreement on 47,522 transactions; no measurable latency cost; +40–50 MiB | [retraining.md §4](retraining.md#4-shadow-mode) |
 | Game day | 10 scenarios, 5 fixes, 2 documented findings | [runbook.md](runbook.md#game-day-step-103-2026-12-06-and-2026-12-10) |
 
-## 4. Design decisions (short ADRs)
+## 4. Design decisions (summary; full records in [decisions.md](decisions.md))
 
 Each one: the decision, the alternative, and why.
 
@@ -112,7 +112,107 @@ breaker keeps latency normal during the outage. All of this was measured in a ga
 - Labels exported from the feedback table into retraining.
 - Calibrated scores.
 
-## 6. Weaknesses to state before they are found
+## 6. The guide's interview questions, answered from this project
+
+**Why not accuracy?** On validation, fraud is 0.44% of rows. A model that approves
+everything is 99.56% accurate and catches zero frauds. The dummy baseline shows it: PR-AUC
+0.0044 (= the fraud rate) and 0 recall at every false-positive budget
+([modeling.md](modeling.md)).
+
+**ROC-AUC vs PR-AUC on imbalanced data?** The false-positive rate divides by ~276,000
+legitimate rows, so even thousands of false alarms barely move ROC. Logistic regression
+shows the gap: ROC-AUC **0.968**, which sounds excellent, but PR-AUC **0.546**, which
+means half the alerts at most thresholds are wrong. For the champion on test: ROC-AUC
+0.9995, PR-AUC 0.9705.
+
+**How did you handle imbalance, and which won?** All three were compared inside 5-fold
+time-series CV:
+
+| Method | CV PR-AUC |
+|---|---|
+| Class weights | 0.9746 ± 0.009 |
+| Undersampling 1:10 | 0.9667 ± 0.013 |
+| SMOTE | 0.8349 ± 0.162 (collapsed on 2 folds) |
+
+Class weights won: the best mean, the smallest spread, and nothing extra to run in
+production.
+
+**Why SMOTE only inside training folds?** SMOTE creates new frauds by interpolating
+between real ones. Run before the split, it would build training rows out of validation
+frauds, and validation would score near-copies of its own data. Here resampling sits
+inside the imblearn pipeline, so it runs in `fit` only (a unit test checks it).
+
+**How did you choose the threshold?** Expected cost on validation: each missed fraud
+costs its amount, each false alarm an assumed $10. The cheapest threshold was 0.404,
+reported once on test: recall 96.1%, precision 74.8%. Block at ≥ 0.97 is a separate
+business policy (≥ 95% precision on validation).
+
+**Why a time-based split?** Production always predicts the future. A random split puts a
+card's later transactions in training, and its velocity features then "know" the future.
+The test period (Oct–Dec 2020) also contains a season the model never trained on.
+
+**What is training/serving skew, and how did you prevent it?** Skew means the same
+transaction gets different feature values offline and live. Here:
+- The API runs the training feature function itself on the stored card history.
+- A unit test checks parity, and on 300 real transactions through PostgreSQL the largest
+  difference was 2×10⁻¹³.
+- `scripts/skew_check.py` compares served and offline features for 31,900 replayed
+  transactions. It found one real race, which is documented.
+
+**Data drift vs concept drift, with late labels?**
+- Data drift (P(X) changes) is visible at once: per-feature Wasserstein / Jensen-Shannon
+  distance against a reference, plus score drift and flag rate.
+- Concept drift (P(y|X) changes) needs labels: weekly recall on mature weeks only.
+
+The backtest showed why they must be separate: drift fired in 14/14 test weeks
+(seasonal card activity) while recall stayed 0.92–1.00. Game day scenario 2 simulated
+concept drift (recall 0.94 → 0.52) and FraudRecallLow fired 42 s after the job.
+(Evidently was planned; it does not import with pandas 3.1, so the same default
+statistics are implemented with scipy.)
+
+**How does a new model reach production safely?** In order:
+1. Retrain on a rolling window.
+2. Compare with the champion on the same holdout (card bootstrap, cost, recall, workload).
+3. Register as `challenger`.
+4. Run in shadow mode on live traffic.
+5. A person runs `promote`, which moves the alias.
+6. If something goes wrong, `rollback` swaps the alias back.
+
+See [retraining.md](retraining.md).
+
+**How do you explain one decision to an analyst?** Each response contains the top 5
+SHAP contributions; the dashboard draws a waterfall from the average (base value) to
+this transaction's score. Caveat: SHAP explains the **model**, not the world. "High
+`amt_sum_24h`" means the model reacted to it, not that it caused the fraud.
+
+**Scaling to 10,000 requests/second?** Today: ~100 ms per request, one server, 2
+workers. What would change:
+- **Velocity features** from a stream processor into Redis or a feature store, instead
+  of a database query per request (this also removes the history race).
+- **Many stateless API replicas** behind a load balancer.
+- **The model** exported to ONNX or served by a model server, with SHAP computed only for
+  flagged transactions.
+- **Predictions** written through a queue (Kafka) into partitioned tables.
+
+**Liveness vs readiness?**
+- `/health/live`: "is the process up?". A failure means restart it. The container health
+  check uses this.
+- `/health/ready`: "can it serve correctly?" (model loaded, database reachable). A
+  failure means don't send traffic, but restarting would not help.
+
+Game day 7: with the registry down, live = 200 and ready = 503. The API then loaded the
+model by itself 33 s after the registry returned.
+
+**What happens when the database is down?** Measured in game day 5:
+- Every request still gets 200.
+- Transactions are scored as new cards (`history_available: false`), and readiness says
+  503.
+- Predictions go to a fallback file, which `fraud.db.replay_fallback` loads back later
+  (165 rows, none lost).
+- A circuit breaker keeps latency normal: p50 86 ms during the outage, against 3.9 s
+  before the breaker existed.
+
+## 7. Weaknesses to state before they are found
 
 - **Synthetic data** (Sparkov): patterns are cleaner than real fraud. Results will look
   better than in a bank.

@@ -1,0 +1,39 @@
+# Phase 11 (maintenance routine, guide section 12): dependency update pull requests.
+# Every update arrives as a normal PR and must pass CI (tests, model quality gate,
+# smoke test, image scan) before it can be merged. Weekly, so updates come in small
+# batches that are easy to review, instead of one big upgrade a year later.
+version: 2
+updates:
+  # Python: requirements.in -> requirements.txt (pip-compile lock files)
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # Small, low-risk updates together; major versions stay separate PRs.
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Base images in docker/*.Dockerfile (python:3.11-slim and friends)
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # 3.11 -> 3.12 is a minor tag bump but changes the Python version, which must stay
+      # equal to CI and development (NFR-5). Move all of them together, by hand.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # Versions of the GitHub Actions used in .github/workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
